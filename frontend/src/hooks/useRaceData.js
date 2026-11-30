@@ -76,8 +76,17 @@ export function useRaceData() {
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
-  const startSession = useCallback(async (kartNumber, sessionName, timingSource) => {
-    const newSession = await SessionsAPI.start({ kartNumber, sessionName, timingSource })
+  const startSession = useCallback(async (kartNumber, sessionName, timingSource, liveTimingUrl, location) => {
+    const newSession = await SessionsAPI.start({
+      kartNumber,
+      sessionName,
+      timingSource,
+      liveTimingUrl,
+      city: location.name,
+      latitude: location.latitude,
+      longitude: location.longitude,
+      timeZone: location.timeZone,
+    })
     setSession(newSession)
     setLaps([])
     setPitStops([])

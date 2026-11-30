@@ -33,6 +33,14 @@ public class RaceSession {
     @Column(nullable = false)
     private Lap.TimingSource timingSource;
 
+    @Column(length = 2048)
+    private String liveTimingUrl;
+
+    private String city;
+    private Double latitude;
+    private Double longitude;
+    private String timeZone;
+
     @Column(nullable = false)
     private Instant createdAt;
 

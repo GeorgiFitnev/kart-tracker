@@ -1,0 +1,748 @@
+import { useEffect, useState } from 'react'
+import styles from './StrategyPlanner.module.css'
+import {
+  applyRainAwareStrategy,
+  RACE_RULES,
+  TRACKS,
+  formatClock,
+  generateStrategy,
+  getDriverTimeLimits,
+  getFirstStintLimit,
+  validateStrategy,
+} from '../utils/strategy'
+import {
+  formatVenueTime,
+  getDefaultRaceStart,
+  getRaceForecastHours,
+  getWeatherAt,
+  normalizeWeatherForecast,
+  OPEN_METEO_URL,
+  parseVenueLocalDateTime,
+} from '../utils/weather'
+
+const STORAGE_KEY = 'karttracker.pit-strategy.v1'
+
+function createDefaultPlan(timeZone = TRACKS[0].timeZone) {
+  return {
+    durationHours: 6,
+    category: 'PRO',
+    trackId: 'haskovo',
+    raceStartLocal: getDefaultRaceStart(timeZone),
+    minPlannedStint: 10,
+    directionRestartMinutes: 180,
+    drivers: [],
+    karts: [],
+    stints: [],
+    generatedSettings: null,
+  }
+}
+
+function isPlan(value) {
+  return value && typeof value === 'object'
+    && Array.isArray(value.drivers)
+    && value.drivers.every(driver => driver && typeof driver.id === 'string' && typeof driver.name === 'string')
+    && Array.isArray(value.karts)
+    && value.karts.every(kart => kart && typeof kart.id === 'string' && typeof kart.name === 'string')
+    && Array.isArray(value.stints)
+    && value.stints.every(stint => stint && typeof stint.id === 'string')
+}
+
+function loadSavedPlan(timeZone) {
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY)
+    if (!saved) return { plan: createDefaultPlan(timeZone), warning: '' }
+    const parsed = JSON.parse(saved)
+    if (!isPlan(parsed)) {
+      return { plan: createDefaultPlan(timeZone), warning: 'Saved strategy data was invalid; a new plan was loaded.' }
+    }
+    return {
+      plan: { ...createDefaultPlan(timeZone), ...parsed },
+      warning: '',
+    }
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return { plan: createDefaultPlan(timeZone), warning: 'Saved strategy data could not be read; a new plan was loaded.' }
+    }
+    if (error instanceof DOMException) {
+      return { plan: createDefaultPlan(timeZone), warning: `Local storage is unavailable: ${error.message}` }
+    }
+    throw error
+  }
+}
+
+function createId(prefix) {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+function settingsFor(plan) {
+  return {
+    durationHours: Number(plan.durationHours),
+    category: plan.category,
+    trackId: plan.trackId,
+    raceStartLocal: plan.raceStartLocal,
+    minPlannedStint: Number(plan.minPlannedStint),
+    directionRestartMinutes: Number(plan.directionRestartMinutes),
+    drivers: plan.drivers.map(driver => ({ id: driver.id, name: driver.name })),
+    karts: plan.karts.map(kart => ({
+      id: kart.id,
+      name: kart.name,
+      lapSeconds: Number(kart.lapSeconds),
+    })),
+  }
+}
+
+function sameSettings(a, b) {
+  return a && b && JSON.stringify(a) === JSON.stringify(b)
+}
+
+export function StrategyPlanner({ raceLocation = null }) {
+  const [loaded] = useState(() => loadSavedPlan(raceLocation?.timeZone ?? TRACKS[0].timeZone))
+  const [plan, setPlan] = useState(loaded.plan)
+  const [loadWarning] = useState(loaded.warning)
+  const [saveStatus, setSaveStatus] = useState('Saving in this browser…')
+  const [generationError, setGenerationError] = useState('')
+  const [weatherMessage, setWeatherMessage] = useState('')
+  const [weatherReload, setWeatherReload] = useState(0)
+  const [weatherState, setWeatherState] = useState({ status: 'loading', forecast: null, error: '', trackId: '' })
+  const durationHours = Number(plan.durationHours)
+  const rules = RACE_RULES[durationHours] ?? RACE_RULES[6]
+  const track = TRACKS.find(item => item.id === plan.trackId) ?? TRACKS[0]
+  const useRaceLocation = raceLocation
+    && Number.isFinite(raceLocation.latitude)
+    && Number.isFinite(raceLocation.longitude)
+    && typeof raceLocation.city === 'string'
+    && raceLocation.city.length > 0
+    && typeof raceLocation.timeZone === 'string'
+  const forecastLocation = useRaceLocation ? raceLocation : track
+  const forecastLocationName = useRaceLocation ? raceLocation.city : track.name
+  const forecastLocationKey = `${forecastLocation.latitude},${forecastLocation.longitude},${forecastLocation.timeZone}`
+  const forecastReady = weatherState.status === 'loaded' && weatherState.trackId === forecastLocationKey
+  const activeForecast = forecastReady ? weatherState.forecast : null
+  const raceStartTimestamp = parseVenueLocalDateTime(plan.raceStartLocal, forecastLocation.timeZone)
+  const raceForecastHours = getRaceForecastHours(activeForecast, raceStartTimestamp, durationHours)
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(plan))
+      setSaveStatus('Saved in this browser')
+    } catch (error) {
+      if (error instanceof DOMException) {
+        setSaveStatus(`Could not save locally: ${error.message}`)
+        return
+      }
+      throw error
+    }
+  }, [plan])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const url = new URL(OPEN_METEO_URL)
+    url.searchParams.set('latitude', forecastLocation.latitude)
+    url.searchParams.set('longitude', forecastLocation.longitude)
+    url.searchParams.set('hourly', 'precipitation_probability,precipitation,rain,weather_code')
+    url.searchParams.set('forecast_days', '16')
+    url.searchParams.set('timezone', 'UTC')
+    setWeatherState({ status: 'loading', forecast: null, error: '', trackId: forecastLocationKey })
+    setWeatherMessage('')
+
+    fetch(url, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error(`Forecast request failed (${response.status}).`)
+        return response.json()
+      })
+      .then(data => {
+        setWeatherState({ status: 'loaded', forecast: normalizeWeatherForecast(data), error: '', trackId: forecastLocationKey })
+      })
+      .catch(error => {
+        if (error.name === 'AbortError') return
+        setWeatherState({ status: 'error', forecast: null, error: error.message, trackId: forecastLocationKey })
+      })
+
+    return () => controller.abort()
+  }, [forecastLocationKey, forecastLocation.latitude, forecastLocation.longitude, weatherReload])
+
+  const firstStintLimit = getFirstStintLimit(durationHours, plan.category)
+  const driverLimits = getDriverTimeLimits(durationHours, plan.drivers.filter(driver => driver.name.trim()).length)
+  const validation = validateStrategy(plan)
+  const rankedKarts = [...plan.karts]
+    .filter(kart => kart.name.trim() && Number(kart.lapSeconds) > 0)
+    .sort((a, b) => Number(a.lapSeconds) - Number(b.lapSeconds))
+  const generatedSettings = settingsFor(plan)
+  const planNeedsRefresh = plan.stints.length > 0
+    && !sameSettings(plan.generatedSettings, generatedSettings)
+
+  function updatePlan(key, value) {
+    setPlan(current => ({ ...current, [key]: value }))
+  }
+
+  function updateDriver(id, key, value) {
+    setPlan(current => ({
+      ...current,
+      drivers: current.drivers.map(driver => driver.id === id ? { ...driver, [key]: value } : driver),
+    }))
+  }
+
+  function removeDriver(id) {
+    setPlan(current => {
+      const drivers = current.drivers.filter(driver => driver.id !== id)
+      const fallbackId = drivers[0]?.id ?? ''
+      return {
+        ...current,
+        drivers,
+        stints: current.stints.map(stint => stint.driverId === id ? { ...stint, driverId: fallbackId } : stint),
+      }
+    })
+  }
+
+  function updateKart(id, key, value) {
+    setPlan(current => ({
+      ...current,
+      karts: current.karts.map(kart => kart.id === id ? { ...kart, [key]: value } : kart),
+    }))
+  }
+
+  function removeKart(id) {
+    setPlan(current => {
+      const karts = current.karts.filter(kart => kart.id !== id)
+      const fallbackId = karts.find(kart => kart.id !== id)?.id ?? ''
+      return {
+        ...current,
+        karts,
+        stints: current.stints.map(stint => stint.kartId === id ? { ...stint, kartId: fallbackId } : stint),
+      }
+    })
+  }
+
+  function createStrategy() {
+    try {
+      const generatedStints = generateStrategy(plan)
+      const weatherResult = activeForecast
+        ? applyRainAwareStrategy({ ...plan, stints: generatedStints }, activeForecast, forecastLocation)
+        : { stints: generatedStints, adjustments: [] }
+      setPlan(current => ({
+        ...current,
+        stints: weatherResult.stints,
+        generatedSettings: settingsFor(current),
+      }))
+      setGenerationError('')
+      setWeatherMessage(getWeatherAdjustmentMessage(weatherResult, forecastReady, raceStartTimestamp, raceForecastHours))
+    } catch (error) {
+      setGenerationError(error.message)
+    }
+  }
+
+  function adjustCurrentPlanForRain() {
+    if (validation.errors.length > 0) {
+      setWeatherMessage('Fix the plan rule violations before applying weather adjustments.')
+      return
+    }
+    if (!forecastReady || raceStartTimestamp === null || !raceForecastHours.some(item => item.weather)) {
+      setWeatherMessage('No forecast covers this race time; the current strategy was left unchanged.')
+      return
+    }
+
+    const result = applyRainAwareStrategy(plan, activeForecast, forecastLocation)
+    setPlan(current => ({ ...current, stints: result.stints }))
+    setWeatherMessage(getWeatherAdjustmentMessage(result, forecastReady, raceStartTimestamp, raceForecastHours))
+  }
+
+  function refreshWeather() {
+    setWeatherState({ status: 'loading', forecast: null, error: '', trackId: forecastLocationKey })
+    setWeatherReload(value => value + 1)
+  }
+
+  function addStint() {
+    const nextKart = plan.karts.find(kart => kart.id !== plan.stints.at(-1)?.kartId) ?? plan.karts[0]
+    const nextDriver = plan.drivers.find(driver => driver.id !== plan.stints.at(-1)?.driverId) ?? plan.drivers[0]
+    setPlan(current => ({
+      ...current,
+      stints: [
+        ...current.stints,
+        {
+          id: createId('manual'),
+          driverId: nextDriver?.id ?? '',
+          kartId: nextKart?.id ?? '',
+          durationMinutes: Math.max(rules.officialMinStint, Number(plan.minPlannedStint) || 1),
+        },
+      ],
+    }))
+  }
+
+  function updateStint(id, key, value) {
+    setPlan(current => ({
+      ...current,
+      stints: current.stints.map(stint => stint.id === id ? { ...stint, [key]: value } : stint),
+    }))
+  }
+
+  function removeStint(id) {
+    setPlan(current => ({
+      ...current,
+      stints: current.stints.filter(stint => stint.id !== id),
+      generatedSettings: null,
+    }))
+  }
+
+  function resetStints() {
+    setPlan(current => ({ ...current, stints: [], generatedSettings: null }))
+    setGenerationError('')
+  }
+
+  const totalTrackMinutes = validation.rows.reduce((sum, row) => sum + row.durationMinutes, 0)
+  const stopCount = Math.max(0, plan.stints.length - 1)
+
+  return (
+    <main className={styles.page}>
+      <header className={styles.heading}>
+        <div>
+          <div className={styles.eyebrow}>TEAM PIT WALL / STRATEGY</div>
+          <h1>Pit stop strategy</h1>
+          <p>Keep the strongest karts on track longer. Shorten stints on slower karts, within the race rules.</p>
+        </div>
+        <div className={styles.saveState} aria-live="polite">
+          <span className={styles.saveDot} />
+          {saveStatus}
+        </div>
+      </header>
+
+      {loadWarning && <div className={styles.notice} role="status">{loadWarning}</div>}
+
+      <section className={styles.controlsCard} aria-labelledby="race-setup-heading">
+        <div className={styles.cardHeading}>
+          <div>
+            <div className={styles.sectionKicker}>01 / RACE SETUP</div>
+            <h2 id="race-setup-heading">Championship limits</h2>
+          </div>
+          <a
+            className={styles.ruleVersion}
+            href="https://docs.google.com/document/d/1kciMy0KYNTXv14EnyTMGL0Z7BLsp-JZc8kDVlkvAK78/edit?tab=t.0#heading=h.8j41yiue3vox"
+            target="_blank"
+            rel="noreferrer"
+          >
+            2025 regulation · Version 3 ↗
+          </a>
+        </div>
+
+        <div className={styles.setupGrid}>
+          <label className={styles.field}>
+            <span>Race duration</span>
+            <select
+              value={durationHours}
+              onChange={event => updatePlan('durationHours', Number(event.target.value))}
+            >
+              {Object.keys(RACE_RULES).map(hours => (
+                <option key={hours} value={hours}>{hours} hours</option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>Race start <small>{forecastLocationName} local time</small></span>
+            <input
+              type="datetime-local"
+              value={plan.raceStartLocal ?? ''}
+              onChange={event => updatePlan('raceStartLocal', event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            <span>Category</span>
+            <select value={plan.category} onChange={event => updatePlan('category', event.target.value)}>
+              <option value="PRO">PRO</option>
+              <option value="GOLD">GOLD</option>
+              <option value="SILVER">SILVER</option>
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>Circuit</span>
+            <select value={plan.trackId} onChange={event => updatePlan('trackId', event.target.value)}>
+              {TRACKS.map(item => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>Slow-kart stint floor <small>team target, minutes</small></span>
+            <input
+              type="number"
+              min={Math.max(1, rules.officialMinStint)}
+              max={rules.maxStint}
+              step="1"
+              value={plan.minPlannedStint}
+              onChange={event => updatePlan('minPlannedStint', event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            <span>Expected direction-change restart <small>elapsed race time</small></span>
+            <input
+              type="time"
+              step="60"
+              value={formatClock(Number(plan.directionRestartMinutes)).slice(0, 5)}
+              onChange={event => {
+                const [hours, minutes] = event.target.value.split(':').map(Number)
+                if (Number.isFinite(hours) && Number.isFinite(minutes)) {
+                  updatePlan('directionRestartMinutes', hours * 60 + minutes)
+                }
+              }}
+            />
+          </label>
+        </div>
+
+        <div className={styles.ruleTiles}>
+          <RuleTile label="Max stint" value={`${rules.maxStint} min`} />
+          <RuleTile label="First stint cap" value={`${firstStintLimit} min`} />
+          <RuleTile label="Required pit stops" value={rules.requiredChanges[plan.category]} />
+          <RuleTile label="Minimum pit time" value={formatClock(track.minPitSeconds / 60)} />
+          <RuleTile label="Official stint minimum" value={rules.officialMinStint ? `${rules.officialMinStint} min` : 'None'} />
+        </div>
+        <p className={styles.ruleNote}>
+          Pit entry is closed during the first and final {rules.pitClosureMinutes} minutes, and around the direction change.
+          Confirm the actual restart time with race control; it can move during the event.
+        </p>
+      </section>
+
+      <section className={styles.weatherCard} aria-labelledby="weather-heading">
+        <div className={styles.cardHeading}>
+          <div>
+            <div className={styles.sectionKicker}>WEATHER / {forecastLocationName.toUpperCase()}</div>
+            <h2 id="weather-heading">Race forecast</h2>
+          </div>
+          <div className={styles.actions}>
+            <button
+              className={styles.secondaryButton}
+              type="button"
+              onClick={refreshWeather}
+              disabled={weatherState.status === 'loading' && weatherState.trackId === forecastLocationKey}
+            >
+              Refresh forecast
+            </button>
+            <button
+              className={styles.secondaryButton}
+              type="button"
+              onClick={adjustCurrentPlanForRain}
+              disabled={!forecastReady || plan.stints.length === 0}
+            >
+              Adjust current plan for rain
+            </button>
+          </div>
+        </div>
+
+        <div className={styles.weatherStatus} role="status" aria-live="polite">
+          {!forecastReady && (weatherState.trackId !== forecastLocationKey || weatherState.status === 'loading') && 'Loading hourly forecast…'}
+          {!forecastReady && weatherState.trackId === forecastLocationKey && weatherState.status === 'error' && `Forecast unavailable: ${weatherState.error}`}
+          {forecastReady && raceStartTimestamp === null && 'Enter a valid venue-local race start to align the forecast.'}
+          {forecastReady && raceStartTimestamp !== null && (
+            raceForecastHours.some(item => item.weather)
+              ? `Forecast coverage: ${raceForecastHours.filter(item => item.weather).length}/${raceForecastHours.length} race hours. Rain risk in ${raceForecastHours.filter(item => item.weather?.rainScore >= 0.35).length} covered hours.`
+              : 'No forecast data covers this race time. Open-Meteo forecasts are available up to 16 days ahead.'
+          )}
+        </div>
+
+        {forecastReady && raceStartTimestamp !== null && (
+          raceForecastHours.some(item => item.weather) && (
+            <div className={styles.weatherTimeline}>
+              {raceForecastHours.map(({ timestamp, weather }) => (
+                <div className={`${styles.weatherHour} ${weather?.rainScore >= 0.35 ? styles.wetHour : ''}`} key={timestamp}>
+                  <span>{formatVenueTime(timestamp, forecastLocation.timeZone, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+                  <strong>{weather ? (weather.rainScore >= 0.35 ? 'Rain risk' : 'Mostly dry') : 'No data'}</strong>
+                  <small>
+                    {weather?.probability !== null && weather?.probability !== undefined
+                      ? `${weather.probability}% chance`
+                      : 'Chance unavailable'}
+                    {weather?.precipitation !== null && weather?.precipitation !== undefined
+                      ? ` · ${weather.precipitation.toFixed(1)} mm`
+                      : ''}
+                  </small>
+                </div>
+              ))}
+            </div>
+          )
+        )}
+
+        {weatherMessage && <div className={styles.weatherMessage} role="status">{weatherMessage}</div>}
+        <p className={styles.weatherNote}>
+          Forecast-guided suggestions favor pit entries during wetter hours when the schedule remains legal; all stints stay editable.
+          Forecasts can change and are advisory. Source: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.
+        </p>
+      </section>
+
+      <div className={styles.rosterGrid}>
+        <section className={styles.rosterCard} aria-labelledby="drivers-heading">
+          <div className={styles.cardHeading}>
+            <div>
+              <div className={styles.sectionKicker}>02 / LINEUP</div>
+              <h2 id="drivers-heading">Drivers <span>{plan.drivers.length}/{rules.maxDrivers} max</span></h2>
+            </div>
+            <button
+              className={styles.smallButton}
+              type="button"
+              onClick={() => updatePlan('drivers', [...plan.drivers, { id: createId('driver'), name: '' }])}
+              disabled={plan.drivers.length >= rules.maxDrivers}
+            >
+              + Add driver
+            </button>
+          </div>
+          {plan.drivers.length === 0 ? (
+            <div className={styles.emptyRoster}>Add your team drivers to build a balanced rotation.</div>
+          ) : (
+            <div className={styles.rosterList}>
+              {plan.drivers.map((driver, index) => {
+                const assignedMinutes = validation.driverTotals.get(driver.id) ?? 0
+                return (
+                  <div className={styles.rosterRow} key={driver.id}>
+                    <span className={styles.rosterIndex}>{String(index + 1).padStart(2, '0')}</span>
+                    <input
+                      aria-label={`Driver ${index + 1} name`}
+                      value={driver.name}
+                      placeholder={`Driver ${index + 1}`}
+                      onChange={event => updateDriver(driver.id, 'name', event.target.value)}
+                    />
+                    <span className={styles.driverTotal}>{assignedMinutes.toFixed(0)}m</span>
+                    <button className={styles.removeButton} type="button" aria-label={`Remove driver ${index + 1}`} onClick={() => removeDriver(driver.id)}>×</button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          <p className={styles.helperText}>
+            {driverLimits.minimum > 0 && `Minimum ${driverLimits.minimum} min each. `}
+            {driverLimits.maximum > 0 && `Maximum ${driverLimits.maximum} min each. `}
+            PRO/GOLD allow two consecutive stints; SILVER changes driver every stop.
+          </p>
+        </section>
+
+        <section className={styles.rosterCard} aria-labelledby="karts-heading">
+          <div className={styles.cardHeading}>
+            <div>
+              <div className={styles.sectionKicker}>03 / PACE</div>
+              <h2 id="karts-heading">Kart pace <span>fastest first</span></h2>
+            </div>
+            <button
+              className={styles.smallButton}
+              type="button"
+              onClick={() => updatePlan('karts', [...plan.karts, { id: createId('kart'), name: '', lapSeconds: '' }])}
+            >
+              + Add kart
+            </button>
+          </div>
+          {plan.karts.length === 0 ? (
+            <div className={styles.emptyRoster}>Add at least two karts and enter comparable lap times.</div>
+          ) : (
+            <div className={styles.rosterList}>
+              {plan.karts.map((kart, index) => {
+                const rank = rankedKarts.findIndex(item => item.id === kart.id)
+                return (
+                  <div className={styles.rosterRow} key={kart.id}>
+                    <span className={styles.rosterIndex}>{rank < 0 ? '—' : `P${rank + 1}`}</span>
+                    <input
+                      aria-label={`Kart ${index + 1} label`}
+                      value={kart.name}
+                      placeholder={`Kart ${index + 1}`}
+                      onChange={event => updateKart(kart.id, 'name', event.target.value)}
+                    />
+                    <label className={styles.paceInput}>
+                      <input
+                        aria-label={`Kart ${index + 1} representative lap time in seconds`}
+                        type="number"
+                        min="1"
+                        step="0.001"
+                        value={kart.lapSeconds}
+                        placeholder="58.500"
+                        onChange={event => updateKart(kart.id, 'lapSeconds', event.target.value)}
+                      />
+                      <span>s</span>
+                    </label>
+                    <button className={styles.removeButton} type="button" aria-label={`Remove kart ${index + 1}`} onClick={() => removeKart(kart.id)}>×</button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+          <p className={styles.helperText}>Use comparable representative lap averages. The lower lap time ranks higher.</p>
+        </section>
+      </div>
+
+      <section className={styles.strategyCard} aria-labelledby="strategy-heading">
+        <div className={styles.cardHeading}>
+          <div>
+            <div className={styles.sectionKicker}>04 / RACE PLAN</div>
+            <h2 id="strategy-heading">Stint schedule <span>{plan.stints.length} stints · {stopCount} stops</span></h2>
+          </div>
+          <div className={styles.actions}>
+            <button className={styles.secondaryButton} type="button" onClick={resetStints} disabled={plan.stints.length === 0}>
+              Clear plan
+            </button>
+            <button
+              className={styles.secondaryButton}
+              type="button"
+              onClick={addStint}
+            >
+              + Add stint
+            </button>
+            <button className={styles.generateButton} type="button" onClick={createStrategy}>
+              Generate weather-aware strategy
+            </button>
+          </div>
+        </div>
+
+        <div className={styles.strategyHint}>
+          <strong>Strategy bias:</strong> fastest kart gets extra track time first; slower-kart stints start at your editable floor.
+          Every stop still has to meet the circuit minimum and closed-pit rules.
+        </div>
+
+        {generationError && <div className={styles.validationError} role="alert">{generationError}</div>}
+        {planNeedsRefresh && (
+          <div className={styles.notice} role="status">
+            Race setup changed since this plan was generated. Generate again, or keep editing the current stints.
+          </div>
+        )}
+
+        <div className={styles.summaryGrid}>
+          <Summary label="Planned elapsed" value={formatClock(validation.scheduledMinutes)} />
+          <Summary label="Race target" value={formatClock(validation.raceMinutes)} />
+          <Summary label="Time on track" value={formatClock(totalTrackMinutes)} />
+          <Summary label="Pit time" value={formatClock(stopCount * validation.pitMinutes)} />
+        </div>
+
+        {plan.stints.length > 0 && (validation.errors.length > 0 || validation.warnings.length > 0) && (
+          <div className={styles.validationList}>
+            {validation.errors.map(error => <div className={styles.validationError} key={error}>{error}</div>)}
+            {validation.warnings.map(warning => <div className={styles.validationWarning} key={warning}>{warning}</div>)}
+          </div>
+        )}
+
+        {plan.stints.length === 0 ? (
+          <div className={styles.emptyPlan}>
+            <span className={styles.emptyMark}>↗</span>
+            <strong>Build your race plan</strong>
+            <span>Add the driver roster and kart lap times, then generate a rules-aware starting schedule.</span>
+          </div>
+        ) : (
+          <div className={styles.tableScroll}>
+            <table className={styles.stintTable}>
+              <thead>
+                <tr>
+                  <th>Stint</th>
+                  <th>Kart</th>
+                  <th>Driver</th>
+                  <th>Start</th>
+                  <th>End</th>
+                  <th>Drive</th>
+                  <th>Pit / weather</th>
+                  <th>Track total</th>
+                  <th aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {validation.rows.map((row, index) => (
+                  <tr key={row.id}>
+                    <td className={styles.stintNumber}>{String(index + 1).padStart(2, '0')}</td>
+                    <td>
+                      <select
+                        aria-label={`Kart for stint ${index + 1}`}
+                        value={row.kartId}
+                        onChange={event => updateStint(row.id, 'kartId', event.target.value)}
+                      >
+                        <option value="">Select kart</option>
+                        {plan.karts.map(kart => (
+                          <option key={kart.id} value={kart.id}>{kart.name || 'Unnamed kart'}{Number(kart.lapSeconds) > 0 ? ` · ${Number(kart.lapSeconds).toFixed(3)}s` : ''}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <select
+                        aria-label={`Driver for stint ${index + 1}`}
+                        value={row.driverId}
+                        onChange={event => updateStint(row.id, 'driverId', event.target.value)}
+                      >
+                        <option value="">Select driver</option>
+                        {plan.drivers.map(driver => <option key={driver.id} value={driver.id}>{driver.name || 'Unnamed driver'}</option>)}
+                      </select>
+                    </td>
+                    <td className={styles.timeCell}>{formatClock(row.startMinutes)}</td>
+                    <td className={styles.timeCell}>{formatClock(row.endMinutes)}</td>
+                    <td>
+                      <label className={styles.durationInput}>
+                        <input
+                          aria-label={`Duration of stint ${index + 1} in minutes`}
+                          type="number"
+                          min="0.1"
+                          step="0.1"
+                          value={plan.stints[index].durationMinutes}
+                          onChange={event => updateStint(row.id, 'durationMinutes', event.target.value)}
+                        />
+                        <span>min</span>
+                      </label>
+                    </td>
+                    <td className={styles.pitCell}>
+                      {index < plan.stints.length - 1 ? (
+                        <>
+                          <div>{formatClock(validation.pitMinutes)}</div>
+                          {raceStartTimestamp !== null && (
+                            <small>{pitWeatherLabel(
+                              weatherState,
+                              raceStartTimestamp + row.pitEntryMinutes * 60_000,
+                              forecastLocationKey,
+                              forecastLocation.timeZone
+                            )}</small>
+                          )}
+                        </>
+                      ) : 'FINISH'}
+                    </td>
+                    <td className={styles.timeCell}>{formatClock(row.trackMinutes)}</td>
+                    <td>
+                      <button className={styles.removeButton} type="button" aria-label={`Remove stint ${index + 1}`} onClick={() => removeStint(row.id)}>×</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <footer className={styles.footerNote}>
+          Editable starting plan only — race control bulletins and the live situation take priority. Changes are saved locally in this browser, not shared across devices.
+        </footer>
+      </section>
+    </main>
+  )
+}
+
+function RuleTile({ label, value }) {
+  return (
+    <div className={styles.ruleTile}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  )
+}
+
+function Summary({ label, value }) {
+  return (
+    <div className={styles.summary}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  )
+}
+
+function pitWeatherLabel(weatherState, timestamp, trackId, timeZone) {
+  const time = formatVenueTime(timestamp, timeZone, { day: 'numeric', month: 'short' })
+  if (weatherState.trackId !== trackId) return `${time} · forecast loading`
+  if (weatherState.status === 'loading') return `${time} · forecast loading`
+  if (weatherState.status === 'error') return `${time} · forecast unavailable`
+
+  const weather = getWeatherAt(weatherState.forecast, timestamp)
+  if (!weather) return `${time} · no forecast data`
+  return weather.rainScore >= 0.35
+    ? `${time} · rain risk · ${weather.probability ?? '—'}%`
+    : `${time} · mostly dry · ${weather.probability ?? '—'}%`
+}
+
+function getWeatherAdjustmentMessage(result, forecastReady, raceStartTimestamp, raceForecastHours) {
+  if (result.adjustments.length > 0) {
+    return `Shifted ${result.adjustments.length} pit ${result.adjustments.length === 1 ? 'window' : 'windows'} toward wetter forecast hours.`
+  }
+  if (!forecastReady || raceStartTimestamp === null || !raceForecastHours.some(item => item.weather)) {
+    return 'Forecast unavailable for this race window; the legal non-weather strategy was kept unchanged.'
+  }
+  return 'No legal pit-window shift to a wetter forecast hour was available.'
+}

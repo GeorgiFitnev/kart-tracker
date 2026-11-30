@@ -81,6 +81,30 @@ npm run dev
 # → http://localhost:5173
 ```
 
+### Race session setup
+
+Starting a session asks for the public ApexTiming page URL, team number, and race
+city. City search uses Open-Meteo geocoding; the selected coordinates and time zone
+are saved with the session and used for its weather forecast. The selected circuit
+in the strategy planner continues to determine championship pit-time rules.
+
+The supplied timing URL is currently saved for reference, but is not yet used to
+connect to a live feed or import the team's driver roster. Driver import depends
+on inspecting an active race page and its actual timing data format.
+
+### Pit strategy planner
+
+Open **Pit strategy** to set the race length, category, circuit, driver lineup, and
+representative kart lap times. The planner builds an editable stint schedule that
+prioritizes faster karts while checking stint caps, pit limits, driver time rules,
+minimum box time, and closed-pit windows from the 2025 championship regulations.
+It can also use hourly Open-Meteo forecasts for the selected circuit and race start
+to favor wetter pit windows when a legal shift is possible. Forecast suggestions are
+advisory; unavailable forecast hours leave the base strategy unchanged.
+Plans are saved in the current browser's local storage and are not synchronized
+between devices. Confirm the event bulletin and race-control instructions before
+using a generated schedule.
+
 ---
 
 ## REST API

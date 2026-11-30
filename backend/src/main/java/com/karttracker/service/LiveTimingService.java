@@ -26,7 +26,8 @@ public class LiveTimingService {
      * Connects to the appropriate timing source.
      */
     public RaceSession startSession(String kartNumber, String sessionName,
-                                    Lap.TimingSource timingSource) {
+                                    Lap.TimingSource timingSource, String liveTimingUrl,
+                                    String city, Double latitude, Double longitude, String timeZone) {
 
         // Deactivate any existing active session
         sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE)
@@ -42,14 +43,22 @@ public class LiveTimingService {
                 .name(sessionName)
                 .kartNumber(kartNumber)
                 .timingSource(timingSource)
+                .liveTimingUrl(liveTimingUrl)
+                .city(city)
+                .latitude(latitude)
+                .longitude(longitude)
+                .timeZone(timeZone)
                 .status(RaceSession.SessionStatus.ACTIVE)
                 .createdAt(Instant.now())
                 .startedAt(Instant.now())
                 .build();
         sessionRepository.save(session);
 
-        // Connect the appropriate timing client
-        connectSource(timingSource);
+        if (liveTimingUrl == null) {
+            connectSource(timingSource);
+        } else {
+            log.info("Saved live-timing page for session {}; feed connection is not configured", session.getId());
+        }
 
         log.info("Started session {} for kart {} via {}", session.getId(), kartNumber, timingSource);
         return session;
@@ -77,6 +86,7 @@ public class LiveTimingService {
         if (active.isEmpty()) return;
 
         RaceSession session = active.get();
+        if (session.getLiveTimingUrl() != null) return;
         connectSource(session.getTimingSource());
     }
 
