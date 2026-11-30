@@ -1,0 +1,24 @@
+import { useEffect, useRef } from 'react'
+import { createTimingStream } from '../services/api'
+
+/**
+ * Subscribe to the SSE timing stream for a session.
+ * Handlers: { onLap, onPitEntry, onPitExit, onError }
+ */
+export function useSSE(sessionId, handlers) {
+  const handlersRef = useRef(handlers)
+  handlersRef.current = handlers
+
+  useEffect(() => {
+    if (!sessionId) return
+
+    const unsubscribe = createTimingStream(sessionId, {
+      onLap:      (data) => handlersRef.current.onLap?.(data),
+      onPitEntry: (data) => handlersRef.current.onPitEntry?.(data),
+      onPitExit:  (data) => handlersRef.current.onPitExit?.(data),
+      onError:    (err)  => handlersRef.current.onError?.(err),
+    })
+
+    return unsubscribe
+  }, [sessionId])
+}

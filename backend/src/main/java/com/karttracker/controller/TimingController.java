@@ -1,0 +1,95 @@
+package com.karttracker.controller;
+
+import com.karttracker.model.Lap;
+import com.karttracker.repository.LapRepository;
+import com.karttracker.service.LiveTimingService;
+import com.karttracker.service.SseEmitterService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/timing")
+@RequiredArgsConstructor
+public class TimingController {
+
+    private final LapRepository lapRepository;
+    private final SseEmitterService sseEmitterService;
+    private final LiveTimingService liveTimingService;
+
+    /**
+     * SSE stream: GET /api/timing/{sessionId}/stream
+     * Frontend subscribes here to receive real-time lap events.
+     */
+    @GetMapping(value = "/{sessionId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamLaps(@PathVariable String sessionId) {
+        return sseEmitterService.createEmitter(sessionId);
+    }
+
+    /** GET /api/timing/{sessionId}/laps?kartNumber=42 */
+    @GetMapping("/{sessionId}/laps")
+    public List<Lap> getLaps(
+            @PathVariable String sessionId,
+            @RequestParam(required = false) String kartNumber) {
+
+        if (kartNumber != null) {
+            return lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber);
+        }
+        return lapRepository.findBySessionIdOrderByLapNumberAsc(sessionId);
+    }
+
+    /**
+     * POST /api/timing/manual-lap
+     * Add a manual lap (for testing without a live timing feed, or fallback entry).
+     */
+    @PostMapping("/manual-lap")
+    public ResponseEntity<?> addManualLap(@RequestBody ManualLapRequest req) {
+        var activeSession = liveTimingService.getActiveSession();
+        if (activeSession.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "No active session"));
+        }
+
+        var session = activeSession.get();
+        int nextLap = lapRepository.findMaxLapNumber(session.getId(), session.getKartNumber())
+                .orElse(0) + 1;
+
+        Lap lap = Lap.builder()
+                .sessionId(session.getId())
+                .kartNumber(session.getKartNumber())
+                .lapNumber(req.lapNumber() != null ? req.lapNumber() : nextLap)
+                .lapTimeMs(req.lapTimeMs())
+                .timestamp(Instant.now())
+                .source(Lap.TimingSource.MANUAL)
+                .pitLap(req.pitLap() != null && req.pitLap())
+                .build();
+
+        Lap saved = lapRepository.save(lap);
+        sseEmitterService.broadcastLap(session.getId(), saved);
+        return ResponseEntity.ok(saved);
+    }
+
+    /** GET /api/timing/status — connection status of timing sources */
+    @GetMapping("/status")
+    public Map<String, Object> getTimingStatus() {
+        var active = liveTimingService.getActiveSession();
+        Map<String, Object> status = new HashMap<>();
+        status.put("activeSession", active.isPresent());
+        status.put("sessionId", active.map(s -> s.getId()).orElse(null));
+        status.put("kartNumber", active.map(s -> s.getKartNumber()).orElse(null));
+        status.put("timingSource", active.map(s -> s.getTimingSource().name()).orElse(null));
+        return status;
+    }
+
+    public record ManualLapRequest(
+            Integer lapNumber,
+            Long lapTimeMs,
+            Boolean pitLap
+    ) {}
+}

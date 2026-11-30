@@ -1,0 +1,97 @@
+package com.karttracker.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.karttracker.model.Lap;
+import com.karttracker.model.PitStop;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.List;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class SseEmitterService {
+
+    private final ObjectMapper objectMapper;
+
+    // sessionId → list of active SSE emitters
+    private final Map<String, List<SseEmitter>> sessionEmitters = new ConcurrentHashMap<>();
+
+    public SseEmitter createEmitter(String sessionId) {
+        SseEmitter emitter = new SseEmitter(0L); // no timeout
+        sessionEmitters.computeIfAbsent(sessionId, k -> new CopyOnWriteArrayList<>()).add(emitter);
+
+        emitter.onCompletion(() -> removeEmitter(sessionId, emitter));
+        emitter.onTimeout(() -> removeEmitter(sessionId, emitter));
+        emitter.onError(e -> removeEmitter(sessionId, emitter));
+
+        log.info("SSE client connected for session {}", sessionId);
+        return emitter;
+    }
+
+    public void broadcastLap(String sessionId, Lap lap) {
+        broadcast(sessionId, "new-lap", Map.of(
+                "id", lap.getId(),
+                "kartNumber", lap.getKartNumber(),
+                "lapNumber", lap.getLapNumber(),
+                "lapTimeMs", lap.getLapTimeMs(),
+                "lapTimeFormatted", lap.getFormattedLapTime(),
+                "source", lap.getSource().name(),
+                "pitLap", lap.isPitLap(),
+                "timestamp", lap.getTimestamp().toEpochMilli()
+        ));
+    }
+
+    public void broadcastPitEntry(String sessionId, PitStop pitStop) {
+        broadcast(sessionId, "pit-entry", Map.of(
+                "id", pitStop.getId(),
+                "kartNumber", pitStop.getKartNumber(),
+                "entryLapNumber", pitStop.getEntryLapNumber(),
+                "entryTime", pitStop.getEntryTime().toEpochMilli()
+        ));
+    }
+
+    public void broadcastPitExit(String sessionId, PitStop pitStop) {
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("id", pitStop.getId());
+        payload.put("kartNumber", pitStop.getKartNumber());
+        payload.put("exitLapNumber", pitStop.getExitLapNumber());
+        payload.put("exitTime", pitStop.getExitTime().toEpochMilli());
+        if (pitStop.getBoxDurationMs() != null) {
+            payload.put("boxDurationMs", pitStop.getBoxDurationMs());
+        }
+        broadcast(sessionId, "pit-exit", payload);
+    }
+
+    // ── Internal ─────────────────────────────────────────────────────────────
+
+    private void broadcast(String sessionId, String event, Object data) {
+        List<SseEmitter> emitters = sessionEmitters.getOrDefault(sessionId, List.of());
+        List<SseEmitter> dead = new CopyOnWriteArrayList<>();
+
+        for (SseEmitter emitter : emitters) {
+            try {
+                String json = objectMapper.writeValueAsString(data);
+                emitter.send(SseEmitter.event().name(event).data(json));
+            } catch (IOException e) {
+                dead.add(emitter);
+            }
+        }
+        emitters.removeAll(dead);
+    }
+
+    private void removeEmitter(String sessionId, SseEmitter emitter) {
+        List<SseEmitter> emitters = sessionEmitters.get(sessionId);
+        if (emitters != null) {
+            emitters.remove(emitter);
+            log.info("SSE client disconnected from session {}", sessionId);
+        }
+    }
+}

@@ -1,0 +1,56 @@
+const BASE = '/api'
+
+async function request(path, options = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+    ...options,
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }))
+    throw new Error(err.error || `HTTP ${res.status}`)
+  }
+  if (res.status === 204) return null
+  return res.json()
+}
+
+// ── Sessions ──────────────────────────────────────────────────────────────
+
+export const SessionsAPI = {
+  list:         ()         => request('/sessions'),
+  getActive:    ()         => request('/sessions/active'),
+  get:          (id)       => request(`/sessions/${id}`),
+  start:        (body)     => request('/sessions/start', { method: 'POST', body: JSON.stringify(body) }),
+  finish:       (id)       => request(`/sessions/${id}/finish`, { method: 'POST' }),
+}
+
+// ── Timing ────────────────────────────────────────────────────────────────
+
+export const TimingAPI = {
+  getLaps:      (sessionId, kartNumber) =>
+    request(`/timing/${sessionId}/laps${kartNumber ? `?kartNumber=${kartNumber}` : ''}`),
+  addManualLap: (body)     => request('/timing/manual-lap', { method: 'POST', body: JSON.stringify(body) }),
+  getStatus:    ()         => request('/timing/status'),
+}
+
+// ── Pit Stops ─────────────────────────────────────────────────────────────
+
+export const PitAPI = {
+  enter:        (body)              => request('/pit/enter', { method: 'POST', body: JSON.stringify(body) }),
+  exit:         (body)              => request('/pit/exit',  { method: 'POST', body: JSON.stringify(body) }),
+  getStops:     (sessionId, kart)   => request(`/pit/${sessionId}/stops?kartNumber=${kart}`),
+  getWindows:   (sessionId, kart)   => request(`/pit/${sessionId}/windows?kartNumber=${kart}`),
+  getOpen:      (sessionId, kart)   => request(`/pit/open?sessionId=${sessionId}&kartNumber=${kart}`),
+}
+
+// ── SSE stream ────────────────────────────────────────────────────────────
+
+export function createTimingStream(sessionId, handlers) {
+  const es = new EventSource(`/api/timing/${sessionId}/stream`)
+
+  es.addEventListener('new-lap',   (e) => handlers.onLap?.(JSON.parse(e.data)))
+  es.addEventListener('pit-entry', (e) => handlers.onPitEntry?.(JSON.parse(e.data)))
+  es.addEventListener('pit-exit',  (e) => handlers.onPitExit?.(JSON.parse(e.data)))
+  es.onerror = (e) => handlers.onError?.(e)
+
+  return () => es.close()
+}

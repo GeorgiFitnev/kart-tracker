@@ -1,0 +1,62 @@
+:root {
+  /* Cockpit palette */
+  --bg-base:    #0a0c0f;
+  --bg-panel:   #111318;
+  --bg-card:    #161a21;
+  --bg-hover:   #1d2330;
+  --border:     #252c3a;
+  --border-lit: #2e3a52;
+
+  /* Amber timing display */
+  --amber:      #f5a623;
+  --amber-dim:  #9b6710;
+  --amber-glow: rgba(245, 166, 35, 0.15);
+
+  /* Status colours */
+  --green:      #22c55e;
+  --green-dim:  #14532d;
+  --red:        #ef4444;
+  --red-dim:    #7f1d1d;
+  --blue:       #3b82f6;
+  --blue-dim:   #1e3a5f;
+
+  /* Typography */
+  --font-display: 'Rajdhani', sans-serif;
+  --font-mono:    'JetBrains Mono', monospace;
+
+  /* Text */
+  --text-primary:   #e8ecf4;
+  --text-secondary: #6b7a99;
+  --text-muted:     #3d4a63;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  cursor: pointer;
+  font-family: var(--font-display);
+}
+
+input, select, textarea {
+  font-family: var(--font-display);
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track { background: var(--bg-base); }
+::-webkit-scrollbar-thumb { background: var(--border-lit); border-radius: 2px; }
