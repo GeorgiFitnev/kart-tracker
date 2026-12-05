@@ -87,6 +87,22 @@ public class TimingController {
         return status;
     }
 
+    /**
+     * POST /api/timing/replay?source=APEX_TIMING&file=apex_timing-20261205-130000.jsonl&speed=10
+     * Replays a recording made with karttracker.timing.record-frames=true. Needs an active session.
+     */
+    @PostMapping("/replay")
+    public ResponseEntity<?> replay(@RequestParam String source,
+                                    @RequestParam String file,
+                                    @RequestParam(defaultValue = "10") double speed) {
+        try {
+            liveTimingService.replay(Lap.TimingSource.valueOf(source.toUpperCase()), file, speed);
+            return ResponseEntity.ok(Map.of("status", "replaying", "file", file, "speed", speed));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", String.valueOf(e.getMessage())));
+        }
+    }
+
     public record ManualLapRequest(
             Integer lapNumber,
             Long lapTimeMs,

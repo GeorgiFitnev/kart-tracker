@@ -42,25 +42,29 @@ karttracker/
 
 ## Getting Started
 
-### 1. Configure timing feed URLs
+### 1. Pick the timing source
 
-Edit `backend/src/main/resources/application.properties`:
+In the start form choose the source and paste the **Timing URL**.
+
+- **ApexTiming**: every track has its own socket port (e.g. 8013 for `lemans-karting2`). Enter just the port,
+  a full `wss://live-data.apex-timing.com:PORT/` URL, or the live-timing page link; for a link the backend
+  downloads the page and its apex-timing.com scripts and searches them for the port (best effort, falls back
+  to a clear error). The resolved URL is shown in the session panel. Manual lookup: DevTools → Network → WS.
+  The parser (`ApexFrameParser`) is built from real captured frames and covered by `ApexFrameParserTest`.
+- **HammerTiming**: the parser is still a placeholder; it needs a capture from a live page.
+- **Manual**: no socket, add laps with the curl command below.
+
+### 2. Record and replay races
 
 ```properties
-karttracker.timing.apextiming.url=ws://your-apextiming-host/live
-karttracker.timing.hammertiming.url=ws://your-hammertiming-host/live
+karttracker.timing.record-frames=true      # writes ./data/frames/apex_timing-<date>.jsonl
 ```
 
-### 2. Adapt the message parsers
+Replay a recording through the same parser (start a session for the right kart first):
 
-Each timing provider has its own WebSocket frame format.
-Open the two client files and update `parseMessage()`:
-
-- `ApexTimingClient.java` — look for the `// ── Adapt` comment
-- `HammerTimingClient.java` — same
-
-The base class handles all deduplication, session filtering, DB persistence,
-and SSE broadcasting — you only need to map the provider's JSON to a `Lap`.
+```bash
+curl -X POST "http://localhost:8080/api/timing/replay?source=APEX_TIMING&file=apex_timing-20261205-130000.jsonl&speed=10"
+```
 
 ### 3. Run the backend
 
@@ -81,30 +85,6 @@ npm run dev
 # → http://localhost:5173
 ```
 
-### Race session setup
-
-Starting a session asks for the public ApexTiming page URL, team number, and race
-city. City search uses Open-Meteo geocoding; the selected coordinates and time zone
-are saved with the session and used for its weather forecast. The selected circuit
-in the strategy planner continues to determine championship pit-time rules.
-
-The supplied timing URL is currently saved for reference, but is not yet used to
-connect to a live feed or import the team's driver roster. Driver import depends
-on inspecting an active race page and its actual timing data format.
-
-### Pit strategy planner
-
-Open **Pit strategy** to set the race length, category, circuit, driver lineup, and
-representative kart lap times. The planner builds an editable stint schedule that
-prioritizes faster karts while checking stint caps, pit limits, driver time rules,
-minimum box time, and closed-pit windows from the 2025 championship regulations.
-It can also use hourly Open-Meteo forecasts for the selected circuit and race start
-to favor wetter pit windows when a legal shift is possible. Forecast suggestions are
-advisory; unavailable forecast hours leave the base strategy unchanged.
-Plans are saved in the current browser's local storage and are not synchronized
-between devices. Confirm the event bulletin and race-control instructions before
-using a generated schedule.
-
 ---
 
 ## REST API
@@ -119,7 +99,8 @@ using a generated schedule.
 
 **Start body:**
 ```json
-{ "kartNumber": "42", "sessionName": "Race 1", "timingSource": "APEX_TIMING" }
+{ "kartNumber": "24", "sessionName": "Race 1", "timingSource": "APEX_TIMING",
+  "timingUrl": "wss://live-data.apex-timing.com:8013/" }
 ```
 `timingSource`: `APEX_TIMING` | `HAMMER_TIMING` | `MANUAL`
 
@@ -143,6 +124,7 @@ using a generated schedule.
 | GET | /api/timing/{sessionId}/laps | All laps |
 | GET | /api/timing/{sessionId}/stream | SSE live stream |
 | POST | /api/timing/manual-lap | Add manual lap |
+| POST | /api/timing/replay | Replay a recorded frame file |
 
 ---
 

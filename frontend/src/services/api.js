@@ -19,7 +19,7 @@ export const SessionsAPI = {
   list:         ()         => request('/sessions'),
   getActive:    ()         => request('/sessions/active'),
   get:          (id)       => request(`/sessions/${id}`),
-  start:        (body)     => request('/sessions/start', { method: 'POST', body: JSON.stringify(body) }),
+  start:        (body)     => request('/sessions/start', { method: 'POST', body: JSON.stringify(body) }), // body: { kartNumber, sessionName, timingSource, timingUrl }
   finish:       (id)       => request(`/sessions/${id}/finish`, { method: 'POST' }),
 }
 

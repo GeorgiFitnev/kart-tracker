@@ -1,151 +1,264 @@
 package com.karttracker.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.karttracker.model.Lap;
 import com.karttracker.model.RaceSession;
 import com.karttracker.repository.LapRepository;
 import com.karttracker.repository.RaceSessionRepository;
-import jakarta.websocket.ContainerProvider;
-import jakarta.websocket.WebSocketContainer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.socket.CloseStatus;
-import org.springframework.web.socket.TextMessage;
-import org.springframework.web.socket.WebSocketSession;
-import org.springframework.web.socket.client.standard.StandardWebSocketClient;
-import org.springframework.web.socket.handler.TextWebSocketHandler;
+import org.springframework.beans.factory.annotation.Value;
 
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Base class for ApexTiming and HammerTiming WebSocket clients.
- * Subclasses implement parseMessage() to convert provider-specific
- * frames into Lap objects.
+ * Base class for the live timing WebSocket clients.
+ * Uses the JDK WebSocket client so the browser's Origin header can be sent.
+ * Subclasses turn raw text frames into Laps; this class does the connection,
+ * session filtering, deduplication, persistence, SSE broadcast, recording and replay.
  */
 @Slf4j
 public abstract class TimingWebSocketClient {
 
-    @Autowired
-    protected LapRepository lapRepository;
+    @Autowired protected LapRepository lapRepository;
+    @Autowired protected SseEmitterService sseEmitterService;
+    @Autowired protected RaceSessionRepository sessionRepository;
+    @Autowired protected ObjectMapper objectMapper;
 
-    @Autowired
-    protected SseEmitterService sseEmitterService;
+    @Value("${karttracker.timing.record-frames:false}")
+    private boolean recordFrames;
 
-    @Autowired
-    protected RaceSessionRepository sessionRepository;
+    @Value("${karttracker.timing.record-dir:./data/frames}")
+    private String recordDir;
 
-    private volatile WebSocketSession wsSession;
+    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private volatile WebSocket webSocket;
     private final AtomicBoolean connected = new AtomicBoolean(false);
     private final AtomicBoolean connecting = new AtomicBoolean(false);
+    private BufferedWriter recorder;
 
-    protected abstract String getWsUrl();
+    // ── Provider-specific ────────────────────────────────────────────────────
+
     protected abstract Lap.TimingSource getSource();
 
-    /**
-     * Parse a raw WebSocket message frame from the timing provider.
-     * Return a Lap if the message represents a completed lap, null otherwise.
-     *
-     * The returned Lap should have kartNumber, lapNumber, lapTimeMs set.
-     * sessionId and timestamp will be set by the base class.
-     */
-    protected abstract Lap parseMessage(String message) throws Exception;
+    /** Fallback URL from application.properties when the session has none. */
+    protected abstract String getDefaultWsUrl();
 
-    /** Non-blocking connect. Safe to call repeatedly (used by the reconnect scheduler). */
-    public void connect() {
+    /** Convert one text frame into zero or more completed laps. */
+    protected abstract List<Lap> parseMessage(String message) throws Exception;
+
+    /** Origin header to send on the handshake (null = none). */
+    protected String getOrigin() { return null; }
+
+    /** Optional text frame to send right after connecting (null = none). */
+    protected String getInitMessage() { return null; }
+
+    /** Called on every new connection and before a replay: reset any parser state. */
+    protected void onConnected() { }
+
+    // ── Connection ───────────────────────────────────────────────────────────
+
+    /** Non-blocking. Safe to call repeatedly (the reconnect scheduler does). */
+    public void connect(String url) {
+        String target = (url == null || url.isBlank()) ? getDefaultWsUrl() : url.trim();
+        if (target == null || target.isBlank()) {
+            log.error("[{}] No timing URL configured for this session", getSource());
+            return;
+        }
         if (connected.get() || !connecting.compareAndSet(false, true)) return;
 
-        WebSocketContainer container = ContainerProvider.getWebSocketContainer();
-        // Timing feeds can send large full-grid frames
-        container.setDefaultMaxTextMessageBufferSize(2 * 1024 * 1024);
-        StandardWebSocketClient client = new StandardWebSocketClient(container);
+        var builder = httpClient.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10));
+        if (getOrigin() != null) builder.header("Origin", getOrigin());
 
-        client.execute(new TextWebSocketHandler() {
-            @Override
-            public void afterConnectionEstablished(WebSocketSession session) {
-                wsSession = session;
-                connected.set(true);
-                connecting.set(false);
-                log.info("[{}] WebSocket connected to {}", getSource(), getWsUrl());
-            }
-
-            @Override
-            protected void handleTextMessage(WebSocketSession session, TextMessage message) {
-                onMessage(message.getPayload());
-            }
-
-            @Override
-            public void handleTransportError(WebSocketSession session, Throwable exception) {
-                log.error("[{}] WebSocket transport error: {}", getSource(), exception.getMessage());
-            }
-
-            @Override
-            public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
-                connected.set(false);
-                connecting.set(false);
-                log.warn("[{}] WebSocket closed: {}", getSource(), status);
-            }
-        }, getWsUrl()).whenComplete((session, ex) -> {
+        log.info("[{}] Connecting to {}", getSource(), target);
+        builder.buildAsync(URI.create(target), new FeedListener()).whenComplete((ws, ex) -> {
             if (ex != null) {
                 connecting.set(false);
-                log.error("[{}] Failed to connect to {}: {}", getSource(), getWsUrl(), ex.getMessage());
+                log.error("[{}] Failed to connect to {}: {}", getSource(), target, ex.toString());
             }
         });
     }
 
     public void disconnect() {
-        WebSocketSession s = wsSession;
-        if (s != null && s.isOpen()) {
-            try {
-                s.close();
-            } catch (Exception e) {
-                log.warn("[{}] Error closing WebSocket", getSource(), e);
-            }
-        }
+        WebSocket old = webSocket;
+        webSocket = null;               // events from the old socket are ignored from now on
         connected.set(false);
         connecting.set(false);
+        closeRecorder();
+        if (old != null) {
+            try { old.sendClose(WebSocket.NORMAL_CLOSURE, "bye"); } catch (Exception ignored) { }
+        }
     }
 
     public boolean isConnected() {
         return connected.get();
     }
 
-    private void onMessage(String message) {
-        try {
-            Lap lap = parseMessage(message);
-            if (lap == null) return;
+    private class FeedListener implements WebSocket.Listener {
+        private final StringBuilder buffer = new StringBuilder();
 
-            Optional<RaceSession> activeSession = sessionRepository
-                    .findByStatus(RaceSession.SessionStatus.ACTIVE);
-
-            if (activeSession.isEmpty()) {
-                log.debug("[{}] Received lap data but no active session", getSource());
-                return;
-            }
-
-            RaceSession session = activeSession.get();
-            if (!session.getKartNumber().equals(lap.getKartNumber())) {
-                return; // not our kart
-            }
-
-            // Deduplicate: skip if this lap is already recorded
-            if (lapRepository.existsBySessionIdAndKartNumberAndLapNumber(
-                    session.getId(), lap.getKartNumber(), lap.getLapNumber())) {
-                return;
-            }
-
-            lap.setSessionId(session.getId());
-            lap.setTimestamp(Instant.now());
-            lap.setSource(getSource());
-            Lap saved = lapRepository.save(lap);
-
-            log.info("[{}] Lap saved: kart={} lap={} time={}",
-                    getSource(), saved.getKartNumber(), saved.getLapNumber(), saved.getFormattedLapTime());
-
-            sseEmitterService.broadcastLap(session.getId(), saved);
-
-        } catch (Exception e) {
-            log.error("[{}] Error processing message: {}", getSource(), message, e);
+        @Override
+        public void onOpen(WebSocket ws) {
+            webSocket = ws;
+            connected.set(true);
+            connecting.set(false);
+            onConnected();
+            openRecorder();
+            log.info("[{}] WebSocket connected", getSource());
+            String hello = getInitMessage();
+            if (hello != null && !hello.isBlank()) ws.sendText(hello, true);
+            ws.request(1);
         }
+
+        @Override
+        public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
+            if (ws == webSocket) {
+                buffer.append(data);
+                if (last) {
+                    String message = buffer.toString();
+                    buffer.setLength(0);
+                    handleFrame(message, true);
+                }
+            }
+            ws.request(1);
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket ws, int statusCode, String reason) {
+            if (ws == webSocket) {
+                webSocket = null;
+                connected.set(false);
+                connecting.set(false);
+                closeRecorder();
+                log.warn("[{}] WebSocket closed: {} {}", getSource(), statusCode, reason);
+            }
+            return null;
+        }
+
+        @Override
+        public void onError(WebSocket ws, Throwable error) {
+            if (ws == webSocket) {
+                webSocket = null;
+                connected.set(false);
+                connecting.set(false);
+                closeRecorder();
+            }
+            log.error("[{}] WebSocket error: {}", getSource(), error.toString());
+        }
+    }
+
+    // ── Frame handling ───────────────────────────────────────────────────────
+
+    private void handleFrame(String message, boolean record) {
+        if (record) record(message);
+        try {
+            List<Lap> laps = parseMessage(message);
+            if (laps == null || laps.isEmpty()) return;
+
+            Optional<RaceSession> activeSession = sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE);
+            if (activeSession.isEmpty()) return;
+            RaceSession session = activeSession.get();
+
+            for (Lap lap : laps) {
+                if (!session.getKartNumber().equals(lap.getKartNumber())) continue;   // not our kart
+                if (lapRepository.existsBySessionIdAndKartNumberAndLapNumber(
+                        session.getId(), lap.getKartNumber(), lap.getLapNumber())) continue;
+
+                lap.setSessionId(session.getId());
+                lap.setTimestamp(Instant.now());
+                lap.setSource(getSource());
+                Lap saved = lapRepository.save(lap);
+
+                log.info("[{}] Lap saved: kart={} lap={} time={}",
+                        getSource(), saved.getKartNumber(), saved.getLapNumber(), saved.getFormattedLapTime());
+                sseEmitterService.broadcastLap(session.getId(), saved);
+            }
+        } catch (Exception e) {
+            log.error("[{}] Error processing frame: {}", getSource(), abbreviate(message), e);
+        }
+    }
+
+    private static String abbreviate(String s) {
+        return s.length() > 300 ? s.substring(0, 300) + "…" : s;
+    }
+
+    // ── Frame recorder (karttracker.timing.record-frames=true) ───────────────
+
+    private synchronized void openRecorder() {
+        if (!recordFrames) return;
+        try {
+            Files.createDirectories(Path.of(recordDir));
+            String name = getSource().name().toLowerCase() + "-"
+                    + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".jsonl";
+            recorder = Files.newBufferedWriter(Path.of(recordDir, name));
+            log.info("[{}] Recording frames to {}/{}", getSource(), recordDir, name);
+        } catch (IOException e) {
+            log.warn("[{}] Cannot open frame recorder: {}", getSource(), e.getMessage());
+        }
+    }
+
+    private synchronized void record(String message) {
+        if (recorder == null) return;
+        try {
+            recorder.write(objectMapper.writeValueAsString(
+                    Map.of("t", System.currentTimeMillis(), "d", message)));
+            recorder.newLine();
+            recorder.flush();
+        } catch (IOException e) {
+            log.warn("[{}] Frame recorder write failed: {}", getSource(), e.getMessage());
+        }
+    }
+
+    private synchronized void closeRecorder() {
+        if (recorder == null) return;
+        try { recorder.close(); } catch (IOException ignored) { }
+        recorder = null;
+    }
+
+    // ── Replay a recording as if it were live ────────────────────────────────
+
+    public void replay(String fileName, double speed) {
+        Path file = Path.of(recordDir).resolve(Path.of(fileName).getFileName().toString());
+        if (!Files.isReadable(file)) throw new IllegalArgumentException("Recording not found: " + file);
+        double factor = speed <= 0 ? 1 : speed;
+
+        Thread thread = new Thread(() -> {
+            log.info("[{}] Replaying {} at {}x", getSource(), file, factor);
+            try (BufferedReader reader = Files.newBufferedReader(file)) {
+                onConnected();
+                long previous = -1;
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    JsonNode node = objectMapper.readTree(line);
+                    long t = node.path("t").asLong();
+                    if (previous > 0 && t > previous) Thread.sleep((long) ((t - previous) / factor));
+                    previous = t;
+                    handleFrame(node.path("d").asText(), false);
+                }
+                log.info("[{}] Replay finished", getSource());
+            } catch (Exception e) {
+                log.error("[{}] Replay failed: {}", getSource(), e.toString());
+            }
+        }, "replay-" + getSource());
+        thread.setDaemon(true);
+        thread.start();
     }
 }

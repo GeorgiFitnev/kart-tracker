@@ -77,7 +77,6 @@
 
 .field input,
 .field select {
-  width: 100%;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -92,52 +91,6 @@
 .field select:focus {
   outline: none;
   border-color: var(--amber);
-}
-
-.cityStatus,
-.cityError {
-  font-size: 0.75rem;
-  line-height: 1.4;
-}
-
-.cityStatus {
-  color: var(--text-muted);
-}
-
-.cityError {
-  color: var(--red);
-}
-
-.cityResults {
-  max-height: 13rem;
-  overflow-y: auto;
-  list-style: none;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-}
-
-.cityResults button {
-  width: 100%;
-  padding: 0.6rem 0.75rem;
-  background: transparent;
-  border: 0;
-  color: var(--text-primary);
-  text-align: left;
-  font-size: 0.85rem;
-}
-
-.cityResults button:hover,
-.cityResults button:focus-visible {
-  outline: none;
-  background: var(--bg-hover);
-  color: var(--amber);
-}
-
-.helper {
-  color: var(--text-muted);
-  font-size: 0.73rem;
-  line-height: 1.45;
 }
 
 .field select option {
@@ -169,3 +122,9 @@
 
 .startBtn:hover:not(:disabled) { opacity: 0.88; }
 .startBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.field small {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}

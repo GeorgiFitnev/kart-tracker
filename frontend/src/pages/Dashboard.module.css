@@ -5,129 +5,6 @@
   overflow: hidden;
 }
 
-.topbar {
-  height: 52px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  padding: 0 1.25rem;
-  background: #0e1117;
-  border-bottom: 1px solid var(--border);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  color: var(--text-primary);
-  font-size: 0.86rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-}
-
-.brand > span:last-child > span {
-  color: var(--amber);
-}
-
-.brandMark {
-  width: 1.65rem;
-  height: 1.65rem;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--amber-dim);
-  border-radius: 4px;
-  color: var(--amber);
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0;
-}
-
-.pageTabs {
-  align-self: stretch;
-  display: flex;
-  align-items: stretch;
-  gap: 0.2rem;
-}
-
-.pageTab {
-  position: relative;
-  padding: 0 0.9rem;
-  background: transparent;
-  border: 0;
-  color: var(--text-muted);
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.035em;
-  transition: color 0.15s;
-}
-
-.pageTab:hover {
-  color: var(--text-primary);
-}
-
-.pageTabActive {
-  color: var(--amber);
-}
-
-.pageTabActive::after {
-  position: absolute;
-  right: 0.7rem;
-  bottom: -1px;
-  left: 0.7rem;
-  height: 2px;
-  background: var(--amber);
-  content: '';
-}
-
-.topbarStatus {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-
-.onlineDot,
-.offlineDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.onlineDot {
-  background: var(--green);
-  box-shadow: 0 0 7px rgba(34, 197, 94, 0.45);
-}
-
-.offlineDot {
-  background: var(--text-muted);
-}
-
-.livePage {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.setupContent {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-}
-
-.setupContent > div {
-  min-height: 100%;
-  width: 100%;
-}
-
 .body {
   display: flex;
   flex: 1;
@@ -242,16 +119,6 @@
   font-weight: 600;
 }
 
-.infoLink {
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-  text-decoration: none;
-}
-
-.infoLink:hover {
-  color: var(--amber);
-}
-
 .finishBtn {
   padding: 0.65rem;
   background: none;
@@ -293,8 +160,7 @@
 /* ── Loading ────────────────────────────────────────────────────────────── */
 
 .loadingWrap {
-  flex: 1;
-  min-height: 0;
+  height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -311,39 +177,12 @@
   animation: pulse 1.2s infinite;
 }
 
-@media (max-width: 600px) {
-  .topbar {
-    gap: 0.5rem;
-    padding: 0 0.65rem;
-  }
-
-  .brand {
-    gap: 0.35rem;
-    font-size: 0.68rem;
-  }
-
-  .brandMark {
-    width: 1.4rem;
-    height: 1.4rem;
-    font-size: 0.58rem;
-  }
-
-  .pageTab {
-    padding: 0 0.55rem;
-    font-size: 0.68rem;
-  }
-
-  .topbarStatus {
-    font-size: 0;
-  }
-
-  .topbarStatus span {
-    width: 7px;
-    height: 7px;
-  }
-}
-
 @keyframes pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50%       { opacity: 0.4; transform: scale(0.8); }
+}
+
+.infoVal {
+  word-break: break-all;
+  text-align: right;
 }

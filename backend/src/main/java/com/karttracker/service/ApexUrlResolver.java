@@ -1,0 +1,134 @@
+package com.karttracker.service;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Turns whatever the user typed into the WebSocket URL of an Apex Timing feed.
+ *
+ * Accepted input:
+ *   8013                                   -> wss://live-data.apex-timing.com:8013/
+ *   live-data.apex-timing.com:8013         -> wss://live-data.apex-timing.com:8013/
+ *   wss://live-data.apex-timing.com:8013/  -> unchanged
+ *   https://www.apex-timing.com/live-timing/<track>/index.html
+ *                                          -> the page (and its apex-timing.com scripts) are downloaded
+ *                                             and searched for the socket port (best effort)
+ */
+public final class ApexUrlResolver {
+
+    static final String DEFAULT_HOST = "live-data.apex-timing.com";
+    private static final int MAX_SCRIPTS = 6;
+    private static final int MAX_BYTES = 2_000_000;
+
+    private static final Pattern FULL_URL   = Pattern.compile("(?i)wss?://([A-Za-z0-9.-]+):(\\d{2,5})");
+    private static final Pattern HOST_PORT  = Pattern.compile("(?i)(live-data\\.apex-timing\\.com)\\D{0,4}(\\d{4,5})");
+    private static final Pattern PORT_VAR   = Pattern.compile("(?i)\\bport\\w*[\"']?\\s*[:=]\\s*[\"']?(\\d{4,5})\\b");
+    private static final Pattern SCRIPT_SRC = Pattern.compile("(?i)<script[^>]+src=[\"']([^\"']+)[\"']");
+
+    private ApexUrlResolver() { }
+
+    /** @throws IllegalArgumentException with a user-readable message if no URL can be determined */
+    public static String resolve(String input) {
+        String normalized = normalize(input);
+        if (normalized != null) return normalized;
+        URI page;
+        try {
+            page = URI.create(input.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("That link is not a valid URL");
+        }
+        return fromPage(page);
+    }
+
+    /** Returns the ws(s) URL for direct input, or null if the input is a page link that must be downloaded. */
+    static String normalize(String input) {
+        if (input == null || input.isBlank()) throw new IllegalArgumentException("Timing URL is empty");
+        String s = input.trim();
+        if (s.matches("(?i)wss?://.+"))                 return s;
+        if (s.matches("\\d{2,5}"))                      return "wss://" + DEFAULT_HOST + ":" + s + "/";
+        if (s.matches("[A-Za-z0-9.-]+:\\d{2,5}"))       return "wss://" + s + "/";
+        if (s.matches("(?i)https?://.+"))               return null;
+        throw new IllegalArgumentException(
+                "Enter a port number (e.g. 8013), a wss:// URL, or the live-timing page link");
+    }
+
+    /** Looks for the socket address in page or script text. */
+    static Optional<String> extractWsUrl(String text) {
+        Matcher m = FULL_URL.matcher(text);
+        while (m.find()) {
+            if (isApexHost(m.group(1))) return Optional.of("wss://" + m.group(1) + ":" + m.group(2) + "/");
+        }
+        m = HOST_PORT.matcher(text);
+        if (m.find()) return Optional.of("wss://" + m.group(1) + ":" + m.group(2) + "/");
+
+        m = PORT_VAR.matcher(text);
+        if (m.find()) return Optional.of("wss://" + DEFAULT_HOST + ":" + m.group(1) + "/");
+
+        return Optional.empty();
+    }
+
+    private static String fromPage(URI page) {
+        if (!isApexHost(page.getHost())) {
+            throw new IllegalArgumentException("Only apex-timing.com live-timing links are supported");
+        }
+        HttpClient client = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+        try {
+            String html = fetch(client, page);
+            Optional<String> found = extractWsUrl(html);
+            if (found.isPresent()) return found.get();
+
+            Matcher m = SCRIPT_SRC.matcher(html);
+            int fetched = 0;
+            while (m.find() && fetched < MAX_SCRIPTS) {
+                URI script;
+                try {
+                    script = page.resolve(m.group(1));
+                } catch (IllegalArgumentException e) {
+                    continue;
+                }
+                if (!isApexHost(script.getHost())) continue;
+                fetched++;
+                try {
+                    found = extractWsUrl(fetch(client, script));
+                } catch (IOException e) {
+                    continue;
+                }
+                if (found.isPresent()) return found.get();
+            }
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Could not load the live-timing page: " + e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalArgumentException("Interrupted while loading the live-timing page");
+        }
+        throw new IllegalArgumentException(
+                "Could not find the socket port in that page. Enter the port number instead "
+                + "(DevTools → Network → WS shows wss://live-data.apex-timing.com:PORT/).");
+    }
+
+    private static String fetch(HttpClient client, URI uri) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(uri)
+                .timeout(Duration.ofSeconds(10))
+                .header("User-Agent", "Mozilla/5.0 (compatible; KartTracker)")
+                .GET()
+                .build();
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() / 100 != 2) throw new IOException("HTTP " + response.statusCode() + " for " + uri);
+        String body = response.body();
+        return body.length() > MAX_BYTES ? body.substring(0, MAX_BYTES) : body;
+    }
+
+    private static boolean isApexHost(String host) {
+        return host != null && (host.equalsIgnoreCase("apex-timing.com") || host.toLowerCase().endsWith(".apex-timing.com"));
+    }
+}

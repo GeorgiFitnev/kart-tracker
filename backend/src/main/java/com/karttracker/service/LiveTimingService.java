@@ -21,45 +21,36 @@ public class LiveTimingService {
     private final HammerTimingClient hammerTimingClient;
     private final RaceSessionRepository sessionRepository;
 
-    /**
-     * Create and activate a new race session for a kart.
-     * Connects to the appropriate timing source.
-     */
+    /** Create and activate a session and connect the chosen timing source to the given URL. */
     public RaceSession startSession(String kartNumber, String sessionName,
-                                    Lap.TimingSource timingSource, String liveTimingUrl,
-                                    String city, Double latitude, Double longitude, String timeZone) {
+                                    Lap.TimingSource timingSource, String timingUrl) {
 
-        // Deactivate any existing active session
-        sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE)
-                .ifPresent(s -> {
-                    s.setStatus(RaceSession.SessionStatus.FINISHED);
-                    s.setFinishedAt(Instant.now());
-                    sessionRepository.save(s);
-                    log.info("Closed previous active session: {}", s.getId());
-                });
+        // Resolve first: if the link cannot be resolved, the running session stays untouched
+        String resolvedUrl = (timingSource == Lap.TimingSource.APEX_TIMING && timingUrl != null && !timingUrl.isBlank())
+                ? ApexUrlResolver.resolve(timingUrl)
+                : timingUrl;
+
+        sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE).ifPresent(s -> {
+            s.setStatus(RaceSession.SessionStatus.FINISHED);
+            s.setFinishedAt(Instant.now());
+            sessionRepository.save(s);
+            log.info("Closed previous active session: {}", s.getId());
+        });
+        disconnectAll();   // the URL may differ from the previous session's
 
         RaceSession session = RaceSession.builder()
                 .id(UUID.randomUUID().toString())
                 .name(sessionName)
                 .kartNumber(kartNumber)
                 .timingSource(timingSource)
-                .liveTimingUrl(liveTimingUrl)
-                .city(city)
-                .latitude(latitude)
-                .longitude(longitude)
-                .timeZone(timeZone)
+                .timingUrl(resolvedUrl == null || resolvedUrl.isBlank() ? null : resolvedUrl.trim())
                 .status(RaceSession.SessionStatus.ACTIVE)
                 .createdAt(Instant.now())
                 .startedAt(Instant.now())
                 .build();
         sessionRepository.save(session);
 
-        if (liveTimingUrl == null) {
-            connectSource(timingSource);
-        } else {
-            log.info("Saved live-timing page for session {}; feed connection is not configured", session.getId());
-        }
-
+        connectSource(timingSource, session.getTimingUrl());
         log.info("Started session {} for kart {} via {}", session.getId(), kartNumber, timingSource);
         return session;
     }
@@ -78,34 +69,26 @@ public class LiveTimingService {
         return sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE);
     }
 
-    // ── Health check: reconnect dropped WS connections every 30s ──────────
-
-    @Scheduled(fixedDelay = 30_000)
-    public void maintainConnections() {
-        Optional<RaceSession> active = sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE);
-        if (active.isEmpty()) return;
-
-        RaceSession session = active.get();
-        if (session.getLiveTimingUrl() != null) return;
-        connectSource(session.getTimingSource());
+    /** Feed a recorded frame file through the parser as if it were live (needs an active session). */
+    public void replay(Lap.TimingSource source, String fileName, double speed) {
+        if (getActiveSession().isEmpty()) throw new IllegalStateException("No active session");
+        switch (source) {
+            case APEX_TIMING -> apexTimingClient.replay(fileName, speed);
+            case HAMMER_TIMING -> hammerTimingClient.replay(fileName, speed);
+            case MANUAL -> throw new IllegalArgumentException("MANUAL has nothing to replay");
+        }
     }
 
-    // ── Internal ─────────────────────────────────────────────────────────────
+    /** Reconnect dropped sockets every 30 s while a session is active. */
+    @Scheduled(fixedDelay = 30_000)
+    public void maintainConnections() {
+        getActiveSession().ifPresent(s -> connectSource(s.getTimingSource(), s.getTimingUrl()));
+    }
 
-    private void connectSource(Lap.TimingSource source) {
+    private void connectSource(Lap.TimingSource source, String url) {
         switch (source) {
-            case APEX_TIMING -> {
-                if (!apexTimingClient.isConnected()) {
-                    log.info("Connecting ApexTiming WebSocket...");
-                    apexTimingClient.connect();
-                }
-            }
-            case HAMMER_TIMING -> {
-                if (!hammerTimingClient.isConnected()) {
-                    log.info("Connecting HammerTiming WebSocket...");
-                    hammerTimingClient.connect();
-                }
-            }
+            case APEX_TIMING -> { if (!apexTimingClient.isConnected()) apexTimingClient.connect(url); }
+            case HAMMER_TIMING -> { if (!hammerTimingClient.isConnected()) hammerTimingClient.connect(url); }
             case MANUAL -> log.debug("Manual source — no WebSocket connection needed");
         }
     }

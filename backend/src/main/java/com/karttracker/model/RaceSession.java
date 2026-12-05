@@ -33,16 +33,12 @@ public class RaceSession {
     @Column(nullable = false)
     private Lap.TimingSource timingSource;
 
-    @Column(length = 2048)
-    private String liveTimingUrl;
-
-    private String city;
-    private Double latitude;
-    private Double longitude;
-    private String timeZone;
-
     @Column(nullable = false)
     private Instant createdAt;
+
+    /** WebSocket URL of the live timing feed (differs per track for Apex Timing) */
+    @Column(length = 500)
+    private String timingUrl;
 
     private Instant startedAt;
     private Instant finishedAt;
