@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KartTracker — See what every pit stop really costs you</title>
-<meta name="description" content="KartTracker follows your kart in the live timing, spots every pit stop on its own, and shows your lap pace before and after every stop.">
+<title>KartTracker — Live Kart Pace Tracking</title>
+<meta name="description" content="Track every kart lap live, compare your pace with the fastest karts in your color category, and review performance by stint lane.">
 <meta name="theme-color" content="#0a0c0f">
-<meta property="og:title" content="KartTracker — See what every pit stop really costs you">
-<meta property="og:description" content="Pace before and after every pit stop, for your kart only. Built for endurance karting teams.">
+<meta property="og:title" content="KartTracker — Live Kart Pace Tracking">
+<meta property="og:description" content="Follow every lap, compare against the fastest karts in your color category, and track stint performance by lane.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -45,7 +45,7 @@ h1 em{font-style:normal;color:var(--amber)}
 .btn.ghost{color:var(--amber)}
 .btn:hover{opacity:.88}
 
-/* illustrative pit analysis card */
+/* illustrative pace comparison card */
 .mock{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
 .mh{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .tag{background:#7f1d1d;color:#fecaca;font-weight:600;font-size:11px;letter-spacing:.1em;padding:3px 8px;border-radius:3px}
@@ -56,6 +56,7 @@ h1 em{font-style:normal;color:var(--amber)}
 .mc ul{list-style:none;padding:0;margin-top:8px;font-size:12px;line-height:1.8;color:var(--muted)}
 .arrow{color:var(--muted);padding-top:30px}
 .dl{text-align:right;font-size:22px;font-weight:600;color:var(--green);padding-top:18px}
+.dl.slower{color:var(--red)}
 .dl small{display:block;font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.08em}
 .mnote{font-size:11px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
 
@@ -111,6 +112,13 @@ h2{font-weight:700;font-size:34px;line-height:1.1;margin-bottom:10px}
 .pv-info div{display:flex;justify-content:space-between;gap:10px}
 .pv-info span{color:var(--muted)}
 .pv-cap{color:var(--muted);font-size:13px;margin-top:14px}
+.pv-benchmark{margin:0 16px 16px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:6px}
+.pv-benchmark h3{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.pv-benchmark-row{display:grid;grid-template-columns:1fr auto;gap:8px;padding:6px 0;border-bottom:1px solid rgba(37,44,58,.6);font-size:12px}
+.pv-benchmark-row:last-child{border-bottom:0}
+.pv-benchmark-row span{color:var(--muted)}
+.pv-benchmark-row b{font-weight:600}
+.pv-benchmark-row .slow{color:var(--red)}
 @media (max-width:760px){.pv-body{grid-template-columns:1fr}.pv-main{border-right:0;border-bottom:1px solid var(--line)}}
 @media (max-width:860px){.hero .wrap{grid-template-columns:1fr}}
 @media (max-width:520px){
@@ -144,44 +152,44 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <div class="hero">
     <div class="wrap">
       <div>
-        <p class="eyebrow">THE PIT-WALL COMPANION FOR ENDURANCE KARTING</p>
-        <h1>See what every pit stop <em>really costs you.</em></h1>
-        <p class="lead">KartTracker follows your kart in the live timing, spots every pit stop on its own, and shows your pace before and after. Driver changes and refuels get judged by numbers, not gut feeling.</p>
+        <p class="eyebrow">LIVE KART PACE TRACKING FOR ENDURANCE TEAMS</p>
+        <h1>Track every lap.<br><em>Know your pace.</em></h1>
+        <p class="lead">Follow your kart lap by lap, compare your latest pace with the fastest karts in your color category, and see how each stint performs by lane. Pit-stop analysis adds context without taking focus away from the race.</p>
         <div class="cta">
           <a class="btn primary" href="#how">See how it works</a>
           <a class="btn ghost" href="#features">What you get</a>
         </div>
       </div>
 
-      <div class="mock" role="img" aria-label="Example of the pit stop analysis: average lap 1:02.400 before the stop, 1:02.000 after, a difference of minus 0.400 seconds. Illustrative numbers.">
-        <div class="mh"><span class="tag">PIT 2</span><span>after lap 30</span><span class="box">1m 48s in box</span></div>
+      <div class="mock" role="img" aria-label="Illustrative pace comparison: your latest lap is 1:02.100, compared with a 1:01.800 average for the three fastest latest laps in your color category.">
+        <div class="mh"><span class="tag">PACE COMPARISON</span><span>same color category</span><span class="box">Top 3</span></div>
         <div class="mc">
           <div>
-            <div class="lbl">Before · 3 laps</div>
-            <div class="big">1:02.400</div>
-            <ul><li>L28 1:02.800</li><li>L29 1:02.400</li><li>L30 1:02.000</li></ul>
+            <div class="lbl">Your latest lap</div>
+            <div class="big">1:02.100</div>
+            <ul><li>Your most recent clean lap</li></ul>
           </div>
           <div class="arrow">→</div>
           <div>
-            <div class="lbl">After · 3 laps</div>
-            <div class="big">1:02.000</div>
-            <ul><li>L33 1:01.900</li><li>L34 1:02.100</li><li>L35 1:02.000</li></ul>
+            <div class="lbl">Top 3 · latest lap avg</div>
+            <div class="big">1:01.800</div>
+            <ul><li>Kart 24 · 1:01.600</li><li>Kart 18 · 1:01.800</li><li>Kart 09 · 1:02.000</li></ul>
           </div>
-          <div class="dl"><small>Δ</small>−0.400</div>
+          <div class="dl slower"><small>Δ</small>+0.300<small>slower</small></div>
         </div>
-        <p class="mnote">Illustrative numbers · out-lap (L32) left out</p>
+        <p class="mnote">Illustrative numbers · compare against the fastest 3, 5, or 10 latest laps</p>
       </div>
     </div>
   </div>
 
   <section id="why">
     <div class="wrap">
-      <h2>Is the pit stop paying off?</h2>
-      <p class="sub">The live timing screen shows every kart’s laps, but it never tells you whether your last stop helped or hurt. In a race that lasts hours, those answers decide where you finish.</p>
+      <h2>Know where your pace stands.</h2>
+      <p class="sub">Track how your kart is running, see how it compares with others in the same color category, and understand how pace changes across stints.</p>
       <div class="grid">
-        <p class="q">Is the fresh driver as quick as the one who just came in?</p>
-        <p class="q">Did that stop cost us more pace than it gave back?</p>
-        <p class="q">Is our pace holding from one stop to the next?</p>
+        <p class="q">How does our latest lap compare with the fastest karts in our category?</p>
+        <p class="q">Which lane is delivering the strongest stint pace?</p>
+        <p class="q">Are we getting quicker or slower as the race goes on?</p>
       </div>
     </div>
   </section>
@@ -189,23 +197,23 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <section id="features">
     <div class="wrap">
       <h2>What you get</h2>
-      <p class="sub">One kart, one screen, and the numbers that matter around each stop.</p>
+      <p class="sub">Live lap pace, category benchmarks, lane-by-lane stint results, and pit analysis for your race.</p>
       <div class="grid">
-        <article class="feat"><span class="n">01</span><h3>Follows your kart automatically</h3><p>Pick your kart number once. KartTracker records every lap your kart completes and ignores the rest of the field.</p></article>
-        <article class="feat"><span class="n">02</span><h3>Pit stops spotted automatically</h3><p>KartTracker notices when your kart enters and leaves the pit in the live timing and records each stop with its time in the box. Nobody on the crew has to press anything.</p></article>
-        <article class="feat"><span class="n">03</span><h3>Pace before and after</h3><p>For each stop you see your average lap time before and after it, and the difference. The slow out-lap is left out so it doesn’t distort the picture.</p></article>
-        <article class="feat"><span class="n">04</span><h3>A live pit-wall screen</h3><p>Every lap appears the moment it’s timed, with its gap to your average, your best lap highlighted, and a lap-time chart marked with each stop.</p></article>
-        <article class="feat"><span class="n">05</span><h3>Time in the box</h3><p>Every stop shows how long the kart was in the box, so you can compare stops side by side.</p></article>
-        <article class="feat"><span class="n">06</span><h3>Uses the timing you already have</h3><p>It reads the live timing page of the race, so there is no extra hardware to bring to the track.</p></article>
+        <article class="feat"><span class="n">01</span><h3>Live lap-by-lap pace</h3><p>Follow your latest laps as they arrive, with your average and best lap tracked through the race.</p></article>
+        <article class="feat"><span class="n">02</span><h3>Compare your category pace</h3><p>See your latest lap against the average latest lap of the fastest 3, 5, or 10 other karts sharing your color-coded category.</p></article>
+        <article class="feat"><span class="n">03</span><h3>Track pace by lane</h3><p>When the kart enters the box, the manager assigns its completed stint to a lane. Compare average lap time and average laps per stint for each configured lane.</p></article>
+        <article class="feat"><span class="n">04</span><h3>Understand each pit stop</h3><p>Review lap averages before and after a stop, see the pace difference, and leave the out-lap out of the comparison.</p></article>
+        <article class="feat"><span class="n">05</span><h3>Live race overview</h3><p>See your lap ticker, best lap, lap-time chart, pit status, and recent analysis together on the pit wall.</p></article>
+        <article class="feat"><span class="n">06</span><h3>Configure your lanes</h3><p>Set one to three reusable lane names to match your team’s setup. Blue, Green, and Red are ready by default.</p></article>
       </div>
     </div>
   </section>
 
   <section id="preview">
     <div class="wrap">
-      <h2>The pit-wall screen</h2>
-      <p class="sub">Everything about your kart on one screen: every lap as it is timed, its gap to your average, a lap-time chart with each stop marked, and the pit status, without anyone pressing a button.</p>
-      <div class="pv" role="img" aria-label="Illustration of the KartTracker screen: a live list of recent laps with each lap's gap to the average, a lap-time chart with two pit stops marked, and the kart's pit status showing on track. Example numbers.">
+      <h2>Your kart’s pace at a glance</h2>
+      <p class="sub">Track your own laps, compare with the fastest recent laps in your color category, and keep stint and pit-stop performance in view.</p>
+      <div class="pv" role="img" aria-label="Illustrative KartTracker dashboard with live laps, category pace comparison, and pit status. Example numbers.">
         <div class="pv-strip">
           <svg width="34" height="27" viewBox="0 12 120 96" aria-hidden="true"><path d="M42 24H78A36 36 0 0 1 78 96H42A36 36 0 0 1 42 24Z" fill="none" stroke="#f5a623" stroke-width="9" stroke-linejoin="round"/><path d="M60 19V29" stroke="#0a0c0f" stroke-width="4"/><path d="M46 82H74" stroke="#ef4444" stroke-width="5" stroke-linecap="round"/><circle cx="78" cy="24" r="7.5" fill="#f4f1ea" stroke="#0a0c0f" stroke-width="3"/></svg>
           <div class="pv-st"><small>Kart</small><b style="color:#f5a623">#24</b></div>
@@ -217,7 +225,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
         </div>
         <div class="pv-body">
           <div class="pv-main">
-            <div class="pv-tabs"><span class="on">Live laps</span><span>Pit analysis<i>2</i></span></div>
+            <div class="pv-tabs"><span class="on">Live laps</span><span>Pit analysis<i>2</i></span><span>Pace comparison</span></div>
             <div class="pv-head"><span>Lap</span><span>Time</span><span>Δ avg</span></div>
 <div class="pv-row"><span class="pv-n">33</span><span class="pv-t">1:01.900</span><span class="pv-d dn">−0.400</span></div>
 <div class="pv-row"><span class="pv-n">34</span><span class="pv-t">1:02.100</span><span class="pv-d dn">−0.200</span></div>
@@ -229,6 +237,12 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <div class="pv-row"><span class="pv-n">40</span><span class="pv-t">1:01.800</span><span class="pv-d dn">−0.500</span></div>
 <div class="pv-row latest"><span class="pv-n">41</span><span class="pv-t">1:02.100</span><span class="pv-d dn">−0.200</span></div>
             <div class="pv-chart"><p>Lap times · pit stops marked</p><svg viewBox="0 0 400 90" width="100%" aria-hidden="true"><line x1="6" y1="84" x2="394" y2="84" stroke="#252c3a"/><line x1="132.1" y1="6" x2="132.1" y2="84" stroke="#ef4444" stroke-width="1" stroke-dasharray="3 3"/><circle cx="132.1" cy="8" r="3" fill="#ef4444"/><line x1="297.0" y1="6" x2="297.0" y2="84" stroke="#ef4444" stroke-width="1" stroke-dasharray="3 3"/><circle cx="297.0" cy="8" r="3" fill="#ef4444"/><polyline points="6.0,36.7 15.7,50.6 25.4,56.1 35.1,58.9 44.8,57.9 54.5,61.6 64.2,59.8 73.9,62.6 83.6,60.7 93.3,63.5 103.0,61.6 112.7,58.9 122.4,59.8" fill="none" stroke="#f5a623" stroke-width="1.6" stroke-linejoin="round"/><polyline points="141.8,17.2 151.5,57.9 161.2,60.7 170.9,62.6 180.6,59.8 190.3,61.6 200.0,58.9 209.7,63.5 219.4,60.7 229.1,57.9 238.8,59.8 248.5,62.6 258.2,58.9 267.9,56.1 277.6,59.8 287.3,63.5" fill="none" stroke="#f5a623" stroke-width="1.6" stroke-linejoin="round"/><polyline points="306.7,17.2 316.4,64.4 326.1,62.6 335.8,63.5 345.5,66.3 355.2,61.6 364.9,59.8 374.6,63.5 384.3,65.4 394.0,62.6" fill="none" stroke="#f5a623" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
+            <div class="pv-benchmark">
+              <h3>Fastest latest laps · same color category</h3>
+              <div class="pv-benchmark-row"><span>Your latest lap · #24</span><b>1:02.100</b></div>
+              <div class="pv-benchmark-row"><span>Top 3 average</span><b>1:01.800</b></div>
+              <div class="pv-benchmark-row"><span>Difference</span><b class="slow">+0.300 · slower</b></div>
+            </div>
           </div>
           <div class="pv-side">
             <h3>Pit status</h3>
@@ -248,21 +262,21 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <section id="how">
     <div class="wrap">
       <h2>How it works</h2>
-      <p class="sub">Two steps for you. The rest happens by itself.</p>
+      <p class="sub">Connect once, then use live data to track and compare pace throughout the race.</p>
       <div class="grid steps">
-        <article class="feat"><span class="n">1</span><h3>Pick your kart</h3><p>Enter your kart number and connect to the race’s live timing.</p></article>
-        <article class="feat"><span class="n">2</span><h3>Watch the race</h3><p>Laps appear live, with your best and average lap tracked as you go.</p></article>
-        <article class="feat"><span class="n">3</span><h3>Let it spot the stop</h3><p>KartTracker sees the kart enter and leave the pit in the live timing.</p></article>
-        <article class="feat"><span class="n">4</span><h3>Read the result</h3><p>The pace before and after the stop, and the difference, are ready as soon as the kart is back up to speed.</p></article>
+        <article class="feat"><span class="n">1</span><h3>Connect your kart</h3><p>Enter your kart number and connect to the Apex Timing live feed.</p></article>
+        <article class="feat"><span class="n">2</span><h3>Follow every lap</h3><p>See your latest lap, average pace, and best lap update as the race progresses.</p></article>
+        <article class="feat"><span class="n">3</span><h3>Benchmark your category</h3><p>Compare your latest lap with the fastest 3, 5, or 10 latest laps sharing your kart’s color category.</p></article>
+        <article class="feat"><span class="n">4</span><h3>Review each stint</h3><p>Assign a lane when the kart enters the box, then compare lane averages and review pace before and after the stop.</p></article>
       </div>
-      <p class="note" style="margin-top:28px"><strong>Works with:</strong> Apex Timing live timing today. Support for HammerTiming is planned.</p>
+      <p class="note" style="margin-top:28px"><strong>Comparison support:</strong> Apex Timing color-category comparison is available today. HammerTiming parsing remains a placeholder; manual laps support your kart’s own pace tracking.</p>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>KartTracker · endurance kart race manager</span>
+    <span>KartTracker · live pace tracking for endurance karting</span>
     <span>Not affiliated with or endorsed by Apex Timing or HammerTiming.</span>
   </div>
 </footer>

@@ -189,7 +189,8 @@ public abstract class TimingWebSocketClient {
             RaceSession session = activeSession.get();
 
             for (Lap lap : result.laps()) {
-                if (!session.getKartNumber().equals(lap.getKartNumber())) continue;   // not our kart
+                if (!session.getKartNumber().equals(lap.getKartNumber())
+                        && getSource() != Lap.TimingSource.APEX_TIMING) continue;
                 if (lapRepository.existsBySessionIdAndKartNumberAndLapNumber(
                         session.getId(), lap.getKartNumber(), lap.getLapNumber())) continue;
 
@@ -200,7 +201,11 @@ public abstract class TimingWebSocketClient {
 
                 log.info("[{}] Lap saved: kart={} lap={} time={}",
                         getSource(), saved.getKartNumber(), saved.getLapNumber(), saved.getFormattedLapTime());
-                sseEmitterService.broadcastLap(session.getId(), saved);
+                if (session.getKartNumber().equals(saved.getKartNumber())) {
+                    sseEmitterService.broadcastLap(session.getId(), saved);
+                } else if (saved.getCategoryColor() != null) {
+                    sseEmitterService.broadcastCompetitorLap(session.getId(), saved);
+                }
             }
 
             for (PitSignal signal : result.pit()) {

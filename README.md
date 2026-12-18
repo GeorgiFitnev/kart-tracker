@@ -1,8 +1,10 @@
 # KartTracker — Endurance Race Manager
 
-Real-time kart tracking and pit stop analysis for endurance races.
-Connects to **ApexTiming** and **HammerTiming** via WebSocket, lets the
-pit crew manually log box entries, and computes pre/post pit lap averages.
+Live kart pace tracking for endurance races. Track lap times as they arrive,
+compare your latest lap with the fastest recent laps in the same color-coded
+category, review performance by pit lane, and analyze pace before and after stops.
+Competitor comparison currently uses **ApexTiming**; HammerTiming parsing remains
+a placeholder.
 
 ---
 
@@ -11,7 +13,7 @@ pit crew manually log box entries, and computes pre/post pit lap averages.
 | Layer    | Technology                             |
 |----------|----------------------------------------|
 | Frontend | React 18 + Vite 5, Recharts           |
-| Backend  | Spring Boot 3.2, Java 21               |
+| Backend  | Spring Boot 3.5, Java 17               |
 | Database | H2 file-based (persists between runs)  |
 | Live data | WebSocket (Spring client) → SSE push   |
 
@@ -23,16 +25,16 @@ pit crew manually log box entries, and computes pre/post pit lap averages.
 karttracker/
 ├── backend/          Spring Boot app
 │   └── src/main/java/com/karttracker/
-│       ├── controller/   RaceController, PitStopController, TimingController
-│       ├── service/      LiveTimingService, PitStopService, LapAnalysisService
-│       │                 ApexTimingClient, HammerTimingClient, SseEmitterService
-│       ├── model/        Lap, PitStop, RaceSession
+│       ├── controller/   RaceController, PitStopController, TimingController, LaneSettingsController
+│       ├── service/      LiveTimingService, PitStopService, LapAnalysisService, LapComparisonService
+│       │                 LaneSettingsService, ApexTimingClient, HammerTimingClient, SseEmitterService
+│       ├── model/        Lap, PitStop, RaceSession, LaneSetting
 │       ├── repository/   JPA repos for each entity
-│       └── dto/          LapWindowDto (analysis result)
+│       └── dto/          LapWindowDto, LapComparisonDto
 └── frontend/         React/Vite app
     └── src/
-        ├── components/   SessionSetup, StatsBar, LiveLapTicker,
-        │                 PitBoxButton, PitAnalysis
+        ├── components/   SessionSetup, StatsBar, LiveLapTicker, LapComparison,
+        │                 LanePerformance, LaneSettings, PitBoxButton, PitAnalysis
         ├── hooks/        useRaceData, useSSE
         ├── pages/        Dashboard
         └── services/     api.js (all fetch calls)
@@ -49,8 +51,10 @@ In the start form choose the source and paste the **Timing URL**.
 - **ApexTiming**: every track has its own socket port (e.g. 8013 for `lemans-karting2`). Enter just the port,
   a full `wss://live-data.apex-timing.com:PORT/` URL, or the live-timing page link; for a link the backend
   downloads the page and its apex-timing.com scripts and searches them for the port (best effort, falls back
-  to a clear error). The resolved URL is shown in the session panel. Manual lookup: DevTools → Network → WS.
-  The parser (`ApexFrameParser`) is built from real captured frames and covered by `ApexFrameParserTest`.
+  to a clear error). The resolved URL is shown in the session panel. The app records lap events for karts in the
+  feed so it can compare your latest lap with the fastest latest laps in your color-coded category. Manual lookup:
+  DevTools → Network → WS. The parser (`ApexFrameParser`) is built from real captured frames and covered by
+  `ApexFrameParserTest`.
 - **HammerTiming**: the parser is still a placeholder; it needs a capture from a live page.
 - **Manual**: no socket, add laps with the curl command below.
 
@@ -70,7 +74,7 @@ curl -X POST "http://localhost:8080/api/timing/replay?source=APEX_TIMING&file=ap
 
 ```bash
 cd backend
-mvn spring-boot:run   # requires Java 21 + Maven 3.9+
+mvn spring-boot:run   # requires Java 17 + Maven 3.9+
 # → http://localhost:8080
 # H2 console: http://localhost:8080/h2-console
 #   JDBC URL: jdbc:h2:file:./data/karttracker
@@ -112,6 +116,7 @@ npm run dev
 | GET | /api/pit/{sessionId}/stops | All pit stops |
 | GET | /api/pit/{sessionId}/windows | All analysis windows |
 | GET | /api/pit/open | Currently open pit stop |
+| PUT | /api/pit/{sessionId}/stops/{pitStopId}/lane | Assign a completed stint to a configured lane |
 
 **Enter/Exit body:**
 ```json
@@ -122,15 +127,42 @@ npm run dev
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | /api/timing/{sessionId}/laps | All laps |
+| GET | /api/timing/{sessionId}/comparison?top=3 | Compare against the fastest 3, 5, or 10 latest laps in the same color category |
 | GET | /api/timing/{sessionId}/stream | SSE live stream |
 | POST | /api/timing/manual-lap | Add manual lap |
 | POST | /api/timing/replay | Replay a recorded frame file |
+
+### Lane Settings
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | /api/lanes | Get the configured lane names (defaults to Blue, Green, Red) |
+| PUT | /api/lanes | Save one to three reusable lane names |
+
+---
+
+## Live Pace Comparison
+
+The **Pace Comparison** screen identifies your kart's category using its color marker in the Apex Timing table.
+It finds each other kart's latest clean lap in that same category, selects the fastest 3, 5, or 10, and compares
+their average with your latest lap. A positive delta means your lap was slower; a negative delta means it was faster.
+The view refreshes as competitor laps arrive. If fewer than the selected number of competitors have a lap, it uses
+the available karts and displays the actual count.
+
+This comparison is available with **ApexTiming**. Other sources can still be used for your own lap tracking, but
+do not currently provide competitor category comparisons.
+
+## Lane and Stint Performance
+
+When a kart enters the box, the pit crew assigns the completed stint to a lane. Configure one to three lane names
+in **Lane Settings** (Blue, Green, and Red by default). The **Lane Performance** screen reports each lane's average
+lap time and average laps per completed stint for the current kart. Lane assignments and stint results are stored
+with the pit-stop records.
 
 ---
 
 ## Lap Analysis — How It Works
 
-When the pit crew presses **EXIT BOX**, the backend:
+When a pit stop closes (automatically from Apex Timing or manually from the pit crew), the backend:
 
 1. Finds the N laps **before** the pit entry lap (`pre-pit-window`, default 3)
 2. Finds the N laps **after** the exit lap (`post-pit-window`, default 3)

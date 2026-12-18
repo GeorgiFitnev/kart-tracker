@@ -34,6 +34,7 @@ class ApexFrameParserTest {
         assertEquals("24", laps.get(0).kartNumber());
         assertEquals(16, laps.get(0).lapNumber());
         assertEquals(61123L, laps.get(0).lapTimeMs());
+        assertEquals("no8", laps.get(0).categoryColor());
     }
 
     @Test
@@ -73,6 +74,14 @@ class ApexFrameParserTest {
         List<ApexFrameParser.ParsedLap> laps = p.parse("r7|*|70000|");
         assertEquals("5", laps.get(0).kartNumber());
         assertEquals(4, laps.get(0).lapNumber());
+    }
+
+    @Test
+    void categoryColorComesFromTheKartNumberCellClass() {
+        ApexFrameParser p = initialised();
+        p.parse("r95480c3|no16|24");
+
+        assertEquals("no16", p.parse("r95480|*|70000|").get(0).categoryColor());
     }
 
     // ── pit detection ────────────────────────────────────────────────────────

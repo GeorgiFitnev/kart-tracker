@@ -28,6 +28,8 @@ export const SessionsAPI = {
 export const TimingAPI = {
   getLaps:      (sessionId, kartNumber) =>
     request(`/timing/${sessionId}/laps${kartNumber ? `?kartNumber=${kartNumber}` : ''}`),
+  getLapComparison: (sessionId, top) =>
+    request(`/timing/${sessionId}/comparison?top=${top}`),
   addManualLap: (body)     => request('/timing/manual-lap', { method: 'POST', body: JSON.stringify(body) }),
   getStatus:    ()         => request('/timing/status'),
 }
@@ -37,9 +39,18 @@ export const TimingAPI = {
 export const PitAPI = {
   enter:        (body)              => request('/pit/enter', { method: 'POST', body: JSON.stringify(body) }),
   exit:         (body)              => request('/pit/exit',  { method: 'POST', body: JSON.stringify(body) }),
+  assignLane:   (sessionId, stopId, laneName) =>
+    request(`/pit/${sessionId}/stops/${stopId}/lane`, { method: 'PUT', body: JSON.stringify({ laneName }) }),
   getStops:     (sessionId, kart)   => request(`/pit/${sessionId}/stops?kartNumber=${kart}`),
   getWindows:   (sessionId, kart)   => request(`/pit/${sessionId}/windows?kartNumber=${kart}`),
   getOpen:      (sessionId, kart)   => request(`/pit/open?sessionId=${sessionId}&kartNumber=${kart}`),
+}
+
+// ── Lane configuration ────────────────────────────────────────────────────
+
+export const LaneAPI = {
+  get:  () => request('/lanes'),
+  save: (lanes) => request('/lanes', { method: 'PUT', body: JSON.stringify({ lanes }) }),
 }
 
 // ── SSE stream ────────────────────────────────────────────────────────────
@@ -48,6 +59,7 @@ export function createTimingStream(sessionId, handlers) {
   const es = new EventSource(`/api/timing/${sessionId}/stream`)
 
   es.addEventListener('new-lap',   (e) => handlers.onLap?.(JSON.parse(e.data)))
+  es.addEventListener('competitor-lap', (e) => handlers.onCompetitorLap?.(JSON.parse(e.data)))
   es.addEventListener('pit-entry', (e) => handlers.onPitEntry?.(JSON.parse(e.data)))
   es.addEventListener('pit-exit',  (e) => handlers.onPitExit?.(JSON.parse(e.data)))
   es.onerror = (e) => handlers.onError?.(e)

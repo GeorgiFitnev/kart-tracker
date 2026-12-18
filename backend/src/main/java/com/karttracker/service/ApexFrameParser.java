@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  */
 public class ApexFrameParser {
 
-    public record ParsedLap(String kartNumber, int lapNumber, long lapTimeMs) {}
+    public record ParsedLap(String kartNumber, int lapNumber, long lapTimeMs, String categoryColor) {}
 
     /** entering = true: the kart came into the pit; false: it is back on track. */
     public record PitEvent(String kartNumber, boolean entering) {}
@@ -206,7 +206,9 @@ public class ApexFrameParser {
         int lapNumber = cellLaps > previous ? cellLaps : previous + 1;
         lastLap.put(row, lapNumber);
 
-        return new ParsedLap(kart.trim(), lapNumber, lapTimeMs);
+        String categoryColor = cssClass(row, kartCol);
+        return new ParsedLap(kart.trim(), lapNumber, lapTimeMs,
+                categoryColor == null || categoryColor.isBlank() ? null : categoryColor);
     }
 
     private String cell(String row, int col) {

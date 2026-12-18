@@ -22,6 +22,7 @@ public class PitStopService {
     private final LapRepository lapRepository;
     private final LapAnalysisService lapAnalysisService;
     private final SseEmitterService sseEmitterService;
+    private final LaneSettingsService laneSettingsService;
 
     /**
      * Called when pit crew presses "ENTER BOX".
@@ -108,5 +109,47 @@ public class PitStopService {
 
     public Optional<PitStop> getOpenPitStop(String sessionId, String kartNumber) {
         return pitStopRepository.findBySessionIdAndKartNumberAndExitTimeIsNull(sessionId, kartNumber);
+    }
+
+    public PitStop assignLane(String sessionId, Long pitStopId, String requestedLane) {
+        PitStop pitStop = pitStopRepository.findById(pitStopId)
+                .orElseThrow(() -> new IllegalArgumentException("Pit stop was not found"));
+        if (!pitStop.getSessionId().equals(sessionId)) {
+            throw new IllegalArgumentException("Pit stop does not belong to this session");
+        }
+
+        String laneName = laneSettingsService.requireConfiguredLane(requestedLane);
+        List<PitStop> stops = pitStopRepository
+                .findBySessionIdAndKartNumberOrderByEntryTimeAsc(sessionId, pitStop.getKartNumber());
+        int stopIndex = -1;
+        for (int i = 0; i < stops.size(); i++) {
+            if (stops.get(i).getId().equals(pitStopId)) {
+                stopIndex = i;
+                break;
+            }
+        }
+        if (stopIndex < 0) {
+            throw new IllegalArgumentException("Pit stop was not found in this session");
+        }
+
+        int afterLap = 0;
+        if (stopIndex > 0) {
+            PitStop previousStop = stops.get(stopIndex - 1);
+            afterLap = previousStop.getExitLapNumber() != null
+                    ? previousStop.getExitLapNumber()
+                    : previousStop.getEntryLapNumber();
+        }
+        List<com.karttracker.model.Lap> stintLaps = lapRepository.findStintLaps(
+                sessionId, pitStop.getKartNumber(), afterLap, pitStop.getEntryLapNumber());
+        double average = stintLaps.stream()
+                .mapToLong(com.karttracker.model.Lap::getLapTimeMs)
+                .average()
+                .orElse(0);
+        long averageLapMs = Math.round(average);
+
+        pitStop.setLaneName(laneName);
+        pitStop.setStintAvgLapMs(averageLapMs > 0 ? averageLapMs : null);
+        pitStop.setStintLapCount(stintLaps.size());
+        return pitStopRepository.save(pitStop);
     }
 }

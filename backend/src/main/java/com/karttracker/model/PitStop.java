@@ -56,6 +56,16 @@ public class PitStop {
     /** Number of laps used for post-pit average */
     private Integer postPitLapCount;
 
+    /** Lane selected for the completed stint before this pit stop */
+    @Column(length = 40)
+    private String laneName;
+
+    /** Average lap time across the completed stint before this pit stop */
+    private Long stintAvgLapMs;
+
+    /** Number of laps in the completed stint before this pit stop */
+    private Integer stintLapCount;
+
     /** Box duration in milliseconds (exitTime - entryTime) */
     public Long getBoxDurationMs() {
         if (entryTime != null && exitTime != null) {

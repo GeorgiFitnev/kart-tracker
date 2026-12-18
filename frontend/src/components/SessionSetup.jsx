@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import styles from './SessionSetup.module.css'
+import { LaneSettings } from './LaneSettings'
 
-export function SessionSetup({ onStart }) {
+export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
   const [kartNumber,   setKartNumber]   = useState('')
   const [sessionName,  setSessionName]  = useState('')
   const [timingSource, setTimingSource] = useState('APEX_TIMING')
   const [timingUrl,    setTimingUrl]    = useState('')
   const [loading,      setLoading]      = useState(false)
   const [error,        setError]        = useState(null)
+  const [showLaneSettings, setShowLaneSettings] = useState(false)
 
   async function handleStart(e) {
     e.preventDefault()
@@ -26,6 +28,16 @@ export function SessionSetup({ onStart }) {
     } finally {
       setLoading(false)
     }
+  }
+
+  if (showLaneSettings) {
+    return (
+      <LaneSettings
+        laneNames={laneNames}
+        onSave={onSaveLaneNames}
+        onBack={() => setShowLaneSettings(false)}
+      />
+    )
   }
 
   return (
@@ -91,6 +103,13 @@ export function SessionSetup({ onStart }) {
             {loading ? 'Connecting…' : 'Start Session'}
           </button>
         </form>
+        <button
+          type="button"
+          className={styles.laneSettingsBtn}
+          onClick={() => setShowLaneSettings(true)}
+        >
+          Configure pit lanes
+        </button>
       </div>
     </div>
   )

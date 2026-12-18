@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import styles from './Dashboard.module.css'
 import { useRaceData } from '../hooks/useRaceData'
 import { SessionSetup } from '../components/SessionSetup'
@@ -6,6 +6,9 @@ import { StatsBar } from '../components/StatsBar'
 import { LiveLapTicker } from '../components/LiveLapTicker'
 import { PitBoxButton } from '../components/PitBoxButton'
 import { PitAnalysis } from '../components/PitAnalysis'
+import { LanePerformance } from '../components/LanePerformance'
+import { LaneSettings } from '../components/LaneSettings'
+import { LapComparison } from '../components/LapComparison'
 
 export function Dashboard() {
   const {
@@ -13,9 +16,15 @@ export function Dashboard() {
     loading, error,
     avgLapMs, bestLapMs,
     startSession, finishSession, enterBox, exitBox, reload,
+    assignLane, laneNames, saveLaneNames,
+    lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
   } = useRaceData()
 
   const [tab, setTab] = useState('live')
+
+  useEffect(() => {
+    if (openPitStop && !openPitStop.laneName) setTab('lanes')
+  }, [openPitStop])
 
   if (loading) {
     return (
@@ -27,7 +36,13 @@ export function Dashboard() {
   }
 
   if (!session) {
-    return <SessionSetup onStart={startSession} />
+    return (
+      <SessionSetup
+        onStart={startSession}
+        laneNames={laneNames}
+        onSaveLaneNames={saveLaneNames}
+      />
+    )
   }
 
   // Apex Timing reports pit entries/exits itself, so the crew does not press anything
@@ -64,6 +79,27 @@ export function Dashboard() {
                 <span className={styles.badge}>{pitStops.length}</span>
               )}
             </button>
+            <button
+              className={`${styles.tab} ${tab === 'lanes' ? styles.activeTab : ''}`}
+              onClick={() => setTab('lanes')}
+            >
+              Lane Performance
+              {pitStops.some(stop => !stop.laneName) && (
+                <span className={styles.badge}>{pitStops.filter(stop => !stop.laneName).length}</span>
+              )}
+            </button>
+            <button
+              className={`${styles.tab} ${tab === 'settings' ? styles.activeTab : ''}`}
+              onClick={() => setTab('settings')}
+            >
+              Lane Settings
+            </button>
+            <button
+              className={`${styles.tab} ${tab === 'comparison' ? styles.activeTab : ''}`}
+              onClick={() => setTab('comparison')}
+            >
+              Pace Comparison
+            </button>
           </div>
 
           <div className={styles.tabContent}>
@@ -82,6 +118,26 @@ export function Dashboard() {
                   laps={laps}
                 />
               </div>
+            )}
+            {tab === 'lanes' && (
+              <LanePerformance
+                lanes={laneNames}
+                pitStops={pitStops}
+                openPitStop={openPitStop}
+                onAssign={assignLane}
+              />
+            )}
+            {tab === 'settings' && (
+              <LaneSettings laneNames={laneNames} onSave={saveLaneNames} />
+            )}
+            {tab === 'comparison' && (
+              <LapComparison
+                comparison={lapComparison}
+                topCount={comparisonTopCount}
+                onTopCountChange={setComparisonTopCount}
+                loading={comparisonLoading}
+                timingSource={session.timingSource}
+              />
             )}
           </div>
         </div>

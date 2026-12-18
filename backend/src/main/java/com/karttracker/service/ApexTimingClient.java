@@ -51,6 +51,7 @@ public class ApexTimingClient extends TimingWebSocketClient {
                         .kartNumber(p.kartNumber())
                         .lapNumber(p.lapNumber())
                         .lapTimeMs(p.lapTimeMs())
+                        .categoryColor(p.categoryColor())
                         .build())
                 .toList();
         List<PitSignal> pit = result.pitEvents().stream()

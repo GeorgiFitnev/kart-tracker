@@ -2,6 +2,7 @@ package com.karttracker.controller;
 
 import com.karttracker.model.Lap;
 import com.karttracker.repository.LapRepository;
+import com.karttracker.service.LapComparisonService;
 import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.SseEmitterService;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class TimingController {
     private final LapRepository lapRepository;
     private final SseEmitterService sseEmitterService;
     private final LiveTimingService liveTimingService;
+    private final LapComparisonService lapComparisonService;
 
     /**
      * SSE stream: GET /api/timing/{sessionId}/stream
@@ -43,6 +45,17 @@ public class TimingController {
             return lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber);
         }
         return lapRepository.findBySessionIdOrderByLapNumberAsc(sessionId);
+    }
+
+    @GetMapping("/{sessionId}/comparison")
+    public ResponseEntity<?> getLapComparison(
+            @PathVariable String sessionId,
+            @RequestParam(defaultValue = "3") int top) {
+        try {
+            return ResponseEntity.ok(lapComparisonService.compare(sessionId, top));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     /**

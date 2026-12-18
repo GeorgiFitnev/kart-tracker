@@ -38,6 +38,10 @@ public class Lap {
     @Column(nullable = false)
     private TimingSource source;
 
+    /** Apex Timing CSS class used to mark the kart's category color */
+    @Column(length = 64)
+    private String categoryColor;
+
     /** True if this lap was flagged as a pit/box lap */
     @Column(nullable = false)
     @Builder.Default

@@ -3,7 +3,7 @@ import { createTimingStream } from '../services/api'
 
 /**
  * Subscribe to the SSE timing stream for a session.
- * Handlers: { onLap, onPitEntry, onPitExit, onError }
+ * Handlers: { onLap, onCompetitorLap, onPitEntry, onPitExit, onError }
  */
 export function useSSE(sessionId, handlers) {
   const handlersRef = useRef(handlers)
@@ -14,6 +14,7 @@ export function useSSE(sessionId, handlers) {
 
     const unsubscribe = createTimingStream(sessionId, {
       onLap:      (data) => handlersRef.current.onLap?.(data),
+      onCompetitorLap: (data) => handlersRef.current.onCompetitorLap?.(data),
       onPitEntry: (data) => handlersRef.current.onPitEntry?.(data),
       onPitExit:  (data) => handlersRef.current.onPitExit?.(data),
       onError:    (err)  => handlersRef.current.onError?.(err),

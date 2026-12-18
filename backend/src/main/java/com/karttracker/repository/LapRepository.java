@@ -51,6 +51,22 @@ public interface LapRepository extends JpaRepository<Lap, Long> {
             Pageable pageable
     );
 
+    @Query("""
+        SELECT l FROM Lap l
+        WHERE l.sessionId = :sessionId
+          AND l.kartNumber = :kartNumber
+          AND l.lapNumber > :afterLap
+          AND l.lapNumber <= :throughLap
+          AND l.pitLap = false
+        ORDER BY l.lapNumber ASC
+        """)
+    List<Lap> findStintLaps(
+            @Param("sessionId") String sessionId,
+            @Param("kartNumber") String kartNumber,
+            @Param("afterLap") int afterLap,
+            @Param("throughLap") int throughLap
+    );
+
     @Query("SELECT MAX(l.lapNumber) FROM Lap l WHERE l.sessionId = :sessionId AND l.kartNumber = :kartNumber")
     Optional<Integer> findMaxLapNumber(@Param("sessionId") String sessionId, @Param("kartNumber") String kartNumber);
 

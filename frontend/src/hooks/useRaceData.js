@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { SessionsAPI, TimingAPI, PitAPI } from '../services/api'
+import { SessionsAPI, TimingAPI, PitAPI, LaneAPI } from '../services/api'
 import { useSSE } from './useSSE'
 
 export function useRaceData() {
@@ -8,6 +8,10 @@ export function useRaceData() {
   const [pitStops, setPitStops]     = useState([])
   const [pitWindows, setPitWindows] = useState([])
   const [openPitStop, setOpenPitStop] = useState(null)
+  const [laneNames, setLaneNames] = useState(['Blue', 'Green', 'Red'])
+  const [comparisonTopCount, setComparisonTopCount] = useState(3)
+  const [lapComparison, setLapComparison] = useState(null)
+  const [comparisonLoading, setComparisonLoading] = useState(false)
   const [loading, setLoading]       = useState(true)
   const [error, setError]           = useState(null)
 
@@ -16,8 +20,12 @@ export function useRaceData() {
   const loadSession = useCallback(async () => {
     try {
       setLoading(true)
-      const active = await SessionsAPI.getActive().catch(() => null)
+      const [active, configuredLanes] = await Promise.all([
+        SessionsAPI.getActive().catch(() => null),
+        LaneAPI.get(),
+      ])
       setSession(active)
+      setLaneNames(configuredLanes)
 
       if (active) {
         const [lapsData, stopsData] = await Promise.all([
@@ -46,6 +54,32 @@ export function useRaceData() {
 
   useEffect(() => { loadSession() }, [loadSession])
 
+  const refreshLapComparison = useCallback(async () => {
+    if (!session || session.timingSource !== 'APEX_TIMING') return
+    try {
+      setLapComparison(await TimingAPI.getLapComparison(session.id, comparisonTopCount))
+    } catch (e) {
+      setError(e.message)
+    }
+  }, [session, comparisonTopCount])
+
+  useEffect(() => {
+    if (!session || session.timingSource !== 'APEX_TIMING') {
+      setLapComparison(null)
+      setComparisonLoading(false)
+      return
+    }
+
+    let active = true
+    setComparisonLoading(true)
+    TimingAPI.getLapComparison(session.id, comparisonTopCount)
+      .then(data => { if (active) setLapComparison(data) })
+      .catch(e => { if (active) setError(e.message) })
+      .finally(() => { if (active) setComparisonLoading(false) })
+
+    return () => { active = false }
+  }, [session?.id, session?.timingSource, comparisonTopCount])
+
   // ── SSE live updates ──────────────────────────────────────────────────────
 
   useSSE(session?.id, {
@@ -55,6 +89,7 @@ export function useRaceData() {
         if (prev.some(l => l.id === lap.id)) return prev
         return [...prev, lap].sort((a, b) => a.lapNumber - b.lapNumber)
       })
+      refreshLapComparison()
       // New laps change the "after the stop" averages, so refresh them
       if (session && pitStops.length > 0) {
         PitAPI.getWindows(session.id, session.kartNumber)
@@ -62,6 +97,7 @@ export function useRaceData() {
           .catch(() => {})
       }
     },
+    onCompetitorLap: refreshLapComparison,
     onPitEntry: (data) => {
       setOpenPitStop(data)
       setPitStops(prev => prev.some(p => p.id === data.id) ? prev : [...prev, data])
@@ -89,6 +125,7 @@ export function useRaceData() {
     setPitStops([])
     setPitWindows([])
     setOpenPitStop(null)
+    setLapComparison(null)
     return newSession
   }, [])
 
@@ -120,6 +157,20 @@ export function useRaceData() {
     return window
   }, [session])
 
+  const assignLane = useCallback(async (pitStopId, laneName) => {
+    if (!session) return
+    const updatedStop = await PitAPI.assignLane(session.id, pitStopId, laneName)
+    setPitStops(prev => prev.map(stop => stop.id === updatedStop.id ? updatedStop : stop))
+    setOpenPitStop(prev => prev?.id === updatedStop.id ? updatedStop : prev)
+    return updatedStop
+  }, [session])
+
+  const saveLaneNames = useCallback(async (names) => {
+    const savedNames = await LaneAPI.save(names)
+    setLaneNames(savedNames)
+    return savedNames
+  }, [])
+
   const addManualLap = useCallback(async (lapTimeMs) => {
     return TimingAPI.addManualLap({ lapTimeMs })
   }, [])
@@ -139,8 +190,11 @@ export function useRaceData() {
     loading, error,
     // derived
     avgLapMs, bestLapMs, cleanLaps,
+    lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
     // actions
     startSession, finishSession, enterBox, exitBox, addManualLap,
+    assignLane, saveLaneNames,
+    laneNames,
     reload: loadSession,
   }
 }

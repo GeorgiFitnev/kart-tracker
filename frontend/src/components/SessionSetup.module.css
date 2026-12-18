@@ -123,6 +123,18 @@
 .startBtn:hover:not(:disabled) { opacity: 0.88; }
 .startBtn:disabled { opacity: 0.4; cursor: not-allowed; }
 
+.laneSettingsBtn {
+  display: block;
+  margin: 1rem auto 0;
+  padding: 0.35rem;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.laneSettingsBtn:hover { color: var(--amber); }
+
 .field small {
   font-size: 0.72rem;
   color: var(--text-muted);

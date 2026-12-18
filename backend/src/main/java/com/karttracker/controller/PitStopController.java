@@ -50,6 +50,22 @@ public class PitStopController {
         }
     }
 
+    @PutMapping("/{sessionId}/stops/{pitStopId}/lane")
+    public ResponseEntity<?> assignLane(
+            @PathVariable String sessionId,
+            @PathVariable Long pitStopId,
+            @RequestBody LaneAssignmentRequest request) {
+        RaceSession session = resolveSession(sessionId);
+        if (session == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "No active session found"));
+        }
+        try {
+            return ResponseEntity.ok(pitStopService.assignLane(sessionId, pitStopId, request.laneName()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     /** GET /api/pit/{sessionId}/stops?kartNumber=42 */
     @GetMapping("/{sessionId}/stops")
     public List<PitStop> getPitStops(
@@ -92,4 +108,6 @@ public class PitStopController {
             String sessionId,
             String notes
     ) {}
+
+    public record LaneAssignmentRequest(String laneName) {}
 }

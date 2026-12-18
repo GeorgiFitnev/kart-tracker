@@ -1,0 +1,118 @@
+.wrap {
+  height: 100%;
+  overflow-y: auto;
+  padding: 1.25rem;
+}
+
+.card {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 1.5rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.eyebrow {
+  color: var(--text-muted);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.card h2 {
+  margin: 0.3rem 0;
+  color: var(--text-primary);
+  font-size: 1.2rem;
+}
+
+.card p {
+  margin: 0 0 1.25rem;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.backButton {
+  margin-bottom: 1rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.backButton:hover { color: var(--amber); }
+
+.lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.laneRow {
+  display: grid;
+  grid-template-columns: 72px 1fr auto;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.laneRow input {
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--border-lit);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.laneRow button, .addButton {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.addButton {
+  margin-top: 0.8rem;
+  color: var(--amber);
+}
+
+.saveButton {
+  width: 100%;
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--amber);
+  color: #141414;
+  font-weight: 700;
+}
+
+.saveButton:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.error, .success {
+  margin-top: 0.8rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 4px;
+  font-size: 0.8rem;
+}
+
+.error {
+  background: var(--red-dim);
+  color: var(--red);
+}
+
+.success {
+  background: rgba(34, 197, 94, 0.1);
+  color: var(--green);
+}

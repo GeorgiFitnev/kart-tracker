@@ -49,6 +49,13 @@ public class SseEmitterService {
         ));
     }
 
+    public void broadcastCompetitorLap(String sessionId, Lap lap) {
+        broadcast(sessionId, "competitor-lap", Map.of(
+                "kartNumber", lap.getKartNumber(),
+                "categoryColor", lap.getCategoryColor()
+        ));
+    }
+
     public void broadcastPitEntry(String sessionId, PitStop pitStop) {
         broadcast(sessionId, "pit-entry", Map.of(
                 "id", pitStop.getId(),
