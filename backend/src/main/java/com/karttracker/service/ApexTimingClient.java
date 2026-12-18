@@ -10,6 +10,7 @@ import java.util.List;
 /**
  * Apex Timing live socket, e.g. wss://live-data.apex-timing.com:8013/ (one port per track).
  * The URL is entered per session in the app. See {@link ApexFrameParser} for the protocol.
+ * Pit entries and exits come from the feed itself, so no manual input is needed.
  */
 @Slf4j
 @Component
@@ -24,7 +25,17 @@ public class ApexTimingClient extends TimingWebSocketClient {
     @Value("${karttracker.timing.apextiming.init-message:}")
     private String initMessage;
 
-    private final ApexFrameParser parser = new ApexFrameParser();
+    private final ApexFrameParser parser;
+
+    /**
+     * @param pitInClass    CSS class of the status cell while a kart is in the pit (empty = ignore)
+     * @param pitTimeClass  CSS class of the on-track-time cell while a kart is in the pit (empty = ignore)
+     */
+    public ApexTimingClient(
+            @Value("${karttracker.timing.apextiming.pit-in-class:si}") String pitInClass,
+            @Value("${karttracker.timing.apextiming.pit-time-class:to}") String pitTimeClass) {
+        this.parser = new ApexFrameParser(pitInClass, pitTimeClass);
+    }
 
     @Override protected Lap.TimingSource getSource() { return Lap.TimingSource.APEX_TIMING; }
     @Override protected String getDefaultWsUrl()     { return defaultUrl; }
@@ -33,13 +44,18 @@ public class ApexTimingClient extends TimingWebSocketClient {
     @Override protected void onConnected()           { parser.reset(); }
 
     @Override
-    protected List<Lap> parseMessage(String message) {
-        return parser.parse(message).stream()
+    protected FeedResult parseMessage(String message) {
+        ApexFrameParser.Result result = parser.parseFrame(message);
+        List<Lap> laps = result.laps().stream()
                 .map(p -> Lap.builder()
                         .kartNumber(p.kartNumber())
                         .lapNumber(p.lapNumber())
                         .lapTimeMs(p.lapTimeMs())
                         .build())
                 .toList();
+        List<PitSignal> pit = result.pitEvents().stream()
+                .map(e -> new PitSignal(e.kartNumber(), e.entering()))
+                .toList();
+        return new FeedResult(laps, pit);
     }
 }

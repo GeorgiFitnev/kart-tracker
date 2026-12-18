@@ -11,6 +11,7 @@ import java.util.List;
 /**
  * HammerTiming WebSocket client — PLACEHOLDER parser.
  * The frame format below is a guess; replace parseMessage() once a real capture is available.
+ * It reports laps only, so pit stops with this source still need to be entered by hand.
  */
 @Slf4j
 @Component
@@ -23,15 +24,16 @@ public class HammerTimingClient extends TimingWebSocketClient {
     @Override protected String getDefaultWsUrl()     { return defaultUrl; }
 
     @Override
-    protected List<Lap> parseMessage(String message) throws Exception {
+    protected FeedResult parseMessage(String message) throws Exception {
         JsonNode root = objectMapper.readTree(message);
-        if (!"lap_completed".equalsIgnoreCase(root.path("event").asText())) return List.of();
+        if (!"lap_completed".equalsIgnoreCase(root.path("event").asText())) return FeedResult.laps(List.of());
 
         String kartNumber = root.path("kart_id").asText();
         int lapNumber = root.path("lap_no").asInt();
         long lapTimeMs = root.path("lap_ms").asLong();
-        if (kartNumber.isBlank() || lapNumber <= 0 || lapTimeMs <= 0) return List.of();
+        if (kartNumber.isBlank() || lapNumber <= 0 || lapTimeMs <= 0) return FeedResult.laps(List.of());
 
-        return List.of(Lap.builder().kartNumber(kartNumber).lapNumber(lapNumber).lapTimeMs(lapTimeMs).build());
+        return FeedResult.laps(List.of(
+                Lap.builder().kartNumber(kartNumber).lapNumber(lapNumber).lapTimeMs(lapTimeMs).build()));
     }
 }

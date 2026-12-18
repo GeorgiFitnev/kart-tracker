@@ -30,6 +30,9 @@ export function Dashboard() {
     return <SessionSetup onStart={startSession} />
   }
 
+  // Apex Timing reports pit entries/exits itself, so the crew does not press anything
+  const autoPit = session.timingSource === 'APEX_TIMING'
+
   return (
     <div className={styles.root}>
       {/* Top stats strip */}
@@ -83,11 +86,12 @@ export function Dashboard() {
           </div>
         </div>
 
-        {/* Right: pit crew panel */}
+        {/* Right: pit status panel */}
         <div className={styles.right}>
-          <div className={styles.panelTitle}>Pit Crew</div>
+          <div className={styles.panelTitle}>{autoPit ? 'Pit status' : 'Pit Crew'}</div>
 
           <PitBoxButton
+            auto={autoPit}
             isInBox={!!openPitStop}
             openPitStop={openPitStop}
             onEnter={enterBox}

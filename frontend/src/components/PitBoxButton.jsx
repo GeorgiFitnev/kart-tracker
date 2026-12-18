@@ -2,7 +2,12 @@ import { useState, useEffect } from 'react'
 import styles from './PitBoxButton.module.css'
 import { formatDuration } from '../utils/format'
 
-export function PitBoxButton({ isInBox, onEnter, onExit, openPitStop }) {
+/**
+ * Pit status of the kart.
+ * auto = true  → the live timing reports the pit; this only shows the status (no buttons).
+ * auto = false → manual sessions: ENTER BOX / EXIT BOX buttons for the crew.
+ */
+export function PitBoxButton({ isInBox, onEnter, onExit, openPitStop, auto = false }) {
   const [notes,   setNotes]   = useState('')
   const [loading, setLoading] = useState(false)
   const [elapsed, setElapsed] = useState(null)
@@ -36,7 +41,7 @@ export function PitBoxButton({ isInBox, onEnter, onExit, openPitStop }) {
           <>
             <span className={styles.indicator} />
             <span className={styles.statusLabel}>KART IN BOX</span>
-            {elapsed && <span className={styles.elapsed}>{formatDuration(elapsed)}</span>}
+            {elapsed != null && <span className={styles.elapsed}>{formatDuration(elapsed)}</span>}
           </>
         ) : (
           <>
@@ -46,30 +51,38 @@ export function PitBoxButton({ isInBox, onEnter, onExit, openPitStop }) {
         )}
       </div>
 
-      <textarea
-        className={styles.notes}
-        value={notes}
-        onChange={e => setNotes(e.target.value)}
-        placeholder="Notes (fuel, tyres, driver change…)"
-        rows={2}
-      />
-
-      {isInBox ? (
-        <button
-          className={`${styles.btn} ${styles.exitBtn}`}
-          onClick={handleExit}
-          disabled={loading}
-        >
-          {loading ? '…' : '▶ EXIT BOX'}
-        </button>
+      {auto ? (
+        <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+          Pit entries and exits are taken from the live timing.
+        </p>
       ) : (
-        <button
-          className={`${styles.btn} ${styles.enterBtn}`}
-          onClick={handleEnter}
-          disabled={loading}
-        >
-          {loading ? '…' : '⬛ ENTER BOX'}
-        </button>
+        <>
+          <textarea
+            className={styles.notes}
+            value={notes}
+            onChange={e => setNotes(e.target.value)}
+            placeholder="Notes (fuel, tyres, driver change…)"
+            rows={2}
+          />
+
+          {isInBox ? (
+            <button
+              className={`${styles.btn} ${styles.exitBtn}`}
+              onClick={handleExit}
+              disabled={loading}
+            >
+              {loading ? '…' : '▶ EXIT BOX'}
+            </button>
+          ) : (
+            <button
+              className={`${styles.btn} ${styles.enterBtn}`}
+              onClick={handleEnter}
+              disabled={loading}
+            >
+              {loading ? '…' : '⬛ ENTER BOX'}
+            </button>
+          )}
+        </>
       )}
     </div>
   )

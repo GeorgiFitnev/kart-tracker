@@ -31,15 +31,26 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Base class for the live timing WebSocket clients.
  * Uses the JDK WebSocket client so the browser's Origin header can be sent.
- * Subclasses turn raw text frames into Laps; this class does the connection,
- * session filtering, deduplication, persistence, SSE broadcast, recording and replay.
+ * Subclasses turn raw text frames into laps and pit signals; this class does the connection,
+ * session filtering, deduplication, persistence, pit-stop bookkeeping, SSE broadcast, recording and replay.
  */
 @Slf4j
 public abstract class TimingWebSocketClient {
 
+    /** The feed says a kart entered (entering = true) or left (false) the pit. */
+    public record PitSignal(String kartNumber, boolean entering) { }
+
+    /** What one frame contained. */
+    protected record FeedResult(List<Lap> laps, List<PitSignal> pit) {
+        static FeedResult laps(List<Lap> laps) {
+            return new FeedResult(laps, List.of());
+        }
+    }
+
     @Autowired protected LapRepository lapRepository;
     @Autowired protected SseEmitterService sseEmitterService;
     @Autowired protected RaceSessionRepository sessionRepository;
+    @Autowired protected PitStopService pitStopService;
     @Autowired protected ObjectMapper objectMapper;
 
     @Value("${karttracker.timing.record-frames:false}")
@@ -61,8 +72,8 @@ public abstract class TimingWebSocketClient {
     /** Fallback URL from application.properties when the session has none. */
     protected abstract String getDefaultWsUrl();
 
-    /** Convert one text frame into zero or more completed laps. */
-    protected abstract List<Lap> parseMessage(String message) throws Exception;
+    /** Convert one text frame into completed laps and pit signals. */
+    protected abstract FeedResult parseMessage(String message) throws Exception;
 
     /** Origin header to send on the handshake (null = none). */
     protected String getOrigin() { return null; }
@@ -170,14 +181,14 @@ public abstract class TimingWebSocketClient {
     private void handleFrame(String message, boolean record) {
         if (record) record(message);
         try {
-            List<Lap> laps = parseMessage(message);
-            if (laps == null || laps.isEmpty()) return;
+            FeedResult result = parseMessage(message);
+            if (result == null || (result.laps().isEmpty() && result.pit().isEmpty())) return;
 
             Optional<RaceSession> activeSession = sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE);
             if (activeSession.isEmpty()) return;
             RaceSession session = activeSession.get();
 
-            for (Lap lap : laps) {
+            for (Lap lap : result.laps()) {
                 if (!session.getKartNumber().equals(lap.getKartNumber())) continue;   // not our kart
                 if (lapRepository.existsBySessionIdAndKartNumberAndLapNumber(
                         session.getId(), lap.getKartNumber(), lap.getLapNumber())) continue;
@@ -191,8 +202,33 @@ public abstract class TimingWebSocketClient {
                         getSource(), saved.getKartNumber(), saved.getLapNumber(), saved.getFormattedLapTime());
                 sseEmitterService.broadcastLap(session.getId(), saved);
             }
+
+            for (PitSignal signal : result.pit()) {
+                applyPitSignal(session, signal);
+            }
         } catch (Exception e) {
             log.error("[{}] Error processing frame: {}", getSource(), abbreviate(message), e);
+        }
+    }
+
+    /**
+     * Opens or closes a pit stop for our kart. Idempotent: an "entering" signal while a stop is already open,
+     * or a "leaving" signal while none is open, is ignored. That makes repeated frames and reconnects harmless.
+     */
+    private void applyPitSignal(RaceSession session, PitSignal signal) {
+        if (!session.getKartNumber().equals(signal.kartNumber())) return;
+
+        boolean stopOpen = pitStopService.getOpenPitStop(session.getId(), session.getKartNumber()).isPresent();
+        try {
+            if (signal.entering() && !stopOpen) {
+                pitStopService.enterBox(session, "Detected from live timing");
+                log.info("[{}] Kart {} entered the pit", getSource(), signal.kartNumber());
+            } else if (!signal.entering() && stopOpen) {
+                pitStopService.exitBox(session, null);
+                log.info("[{}] Kart {} left the pit", getSource(), signal.kartNumber());
+            }
+        } catch (IllegalStateException e) {
+            log.debug("[{}] Pit signal ignored: {}", getSource(), e.getMessage());
         }
     }
 

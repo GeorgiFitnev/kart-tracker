@@ -55,14 +55,20 @@ export function useRaceData() {
         if (prev.some(l => l.id === lap.id)) return prev
         return [...prev, lap].sort((a, b) => a.lapNumber - b.lapNumber)
       })
+      // New laps change the "after the stop" averages, so refresh them
+      if (session && pitStops.length > 0) {
+        PitAPI.getWindows(session.id, session.kartNumber)
+          .then(setPitWindows)
+          .catch(() => {})
+      }
     },
     onPitEntry: (data) => {
       setOpenPitStop(data)
       setPitStops(prev => prev.some(p => p.id === data.id) ? prev : [...prev, data])
     },
-    onPitExit: (data) => {
+    onPitExit: () => {
       setOpenPitStop(null)
-      // Refresh windows after exit
+      // Refresh windows and stops after exit
       if (session) {
         PitAPI.getWindows(session.id, session.kartNumber)
           .then(setPitWindows)
@@ -92,6 +98,7 @@ export function useRaceData() {
     setSession(prev => ({ ...prev, status: 'FINISHED' }))
   }, [session])
 
+  // Manual pit control: only used when the timing source cannot report the pit (manual entry sessions)
   const enterBox = useCallback(async (notes = '') => {
     if (!session) return
     const pitStop = await PitAPI.enter({ sessionId: session.id, notes })
