@@ -14,7 +14,7 @@ a placeholder.
 |----------|----------------------------------------|
 | Frontend | React 18 + Vite 5, Recharts           |
 | Backend  | Spring Boot 3.5, Java 17               |
-| Database | H2 file-based (persists between runs)  |
+| Database | MySQL 8                                |
 | Live data | WebSocket (Spring client) → SSE push   |
 
 ---
@@ -72,13 +72,45 @@ curl -X POST "http://localhost:8080/api/timing/replay?source=APEX_TIMING&file=ap
 
 ### 3. Run the backend
 
+Create the database tables by running the initialization script from the repository root as a MySQL administrator:
+
+```bash
+mysql -u root -p < backend/src/main/resources/db/init.sql
+```
+
+In PowerShell, run the MySQL command through `cmd.exe` to use input redirection:
+
+```powershell
+cmd.exe /c "mysql -u root -p < backend\src\main\resources\db\init.sql"
+```
+
+Then create the application user:
+
+```sql
+CREATE USER 'karttracker'@'localhost' IDENTIFIED BY 'choose-a-password';
+GRANT ALL PRIVILEGES ON karttracker.* TO 'karttracker'@'localhost';
+```
+
+Set the connection values in the environment (do not commit credentials):
+
 ```bash
 cd backend
-mvn spring-boot:run   # requires Java 17 + Maven 3.9+
+# PowerShell:
+$env:DB_URL = "jdbc:mysql://localhost:3306/karttracker?serverTimezone=UTC"
+$env:DB_USERNAME = "karttracker"
+$env:DB_PASSWORD = "choose-a-password"
+
+# macOS/Linux:
+export DB_URL=jdbc:mysql://localhost:3306/karttracker?serverTimezone=UTC
+export DB_USERNAME=karttracker
+export DB_PASSWORD=choose-a-password
+
+mvn spring-boot:run   # requires Java 17, Maven 3.9+, and MySQL 8
 # → http://localhost:8080
-# H2 console: http://localhost:8080/h2-console
-#   JDBC URL: jdbc:h2:file:./data/karttracker
 ```
+
+`DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` can point to a local or managed MySQL instance.
+The existing H2 file under `backend/data` is not deleted or imported automatically.
 
 ### 4. Run the frontend
 
