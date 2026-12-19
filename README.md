@@ -67,10 +67,37 @@ karttracker.timing.record-frames=true      # writes ./data/frames/apex_timing-<d
 Replay a recording through the same parser (start a session for the right kart first):
 
 ```bash
-curl -X POST "http://localhost:8080/api/timing/replay?source=APEX_TIMING&file=apex_timing-20261205-130000.jsonl&speed=10"
+curl -X POST "http://localhost:8088/api/timing/replay?source=APEX_TIMING&file=apex_timing-20261205-130000.jsonl&speed=10"
 ```
 
-### 3. Run the backend
+### 3. Run the full stack with Docker Compose
+
+Install Docker Desktop (or Docker Engine with the Compose plugin), copy `.env.example` to `.env`,
+and replace both placeholder passwords with strong values:
+
+```powershell
+Copy-Item .env.example .env
+docker compose up --build -d
+```
+
+Open `http://localhost:8088`. The frontend container serves the built site and proxies API and live SSE
+requests to the backend. MySQL is not published to the host; its data is stored in the `mysql-data`
+volume. On first startup, MySQL initializes the schema from
+[`init.sql`](backend/src/main/resources/db/init.sql).
+
+Useful commands:
+
+```bash
+docker compose logs -f
+docker compose down
+```
+
+`docker compose down` preserves the database. Avoid `docker compose down -v` unless you intend to delete
+the database and recorded timing files. For an Oracle VM, set `FRONTEND_PORT=80` in `.env` and allow
+inbound TCP port 80 in the VM firewall and OCI network rules. Configure a TLS reverse proxy before
+opening port 443 for HTTPS, and keep ports 3306 and 8080 private.
+
+### 4. Run the backend without Docker
 
 Create the database tables by running the initialization script from the repository root as a MySQL administrator:
 
@@ -112,7 +139,7 @@ mvn spring-boot:run   # requires Java 17, Maven 3.9+, and MySQL 8
 `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` can point to a local or managed MySQL instance.
 The existing H2 file under `backend/data` is not deleted or imported automatically.
 
-### 4. Run the frontend
+### 5. Run the frontend without Docker
 
 ```bash
 cd frontend
@@ -222,8 +249,12 @@ curl -X POST http://localhost:8080/api/timing/manual-lap \
   -d '{"lapTimeMs": 83456}'
 ```
 
-**H2 console** at http://localhost:8080/h2-console lets you inspect
-all tables (laps, pit_stops, race_sessions) during development.
+When using Docker Compose, use port `8088` instead of `8080` in the API URL.
+To inspect the MySQL tables in the Compose database:
+
+```bash
+docker compose exec db mysql -u karttracker -p karttracker
+```
 
 **Multiple timing sources:** The backend deduplicates by
 `(sessionId, kartNumber, lapNumber)` — if both ApexTiming and HammerTiming
