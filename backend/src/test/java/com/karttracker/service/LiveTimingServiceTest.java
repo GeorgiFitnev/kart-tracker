@@ -12,7 +12,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,5 +48,38 @@ class LiveTimingServiceTest {
 
         assertEquals("wss://live-data.apex-timing.com:8013/", session.getTimingUrl());
         verify(apexTimingClient).connect("wss://live-data.apex-timing.com:8013/");
+    }
+
+    @Test
+    void validatesHammerLinkBeforeReplacingAnActiveSession() {
+        String invalidUrl = "https://live.hammertiming.com/kartvolan";
+        when(hammerTimingClient.validatePageUrl(invalidUrl))
+                .thenThrow(new IllegalArgumentException("session ID is missing"));
+
+        assertThrows(IllegalArgumentException.class, () -> liveTimingService.startSession(
+                "42",
+                "Race",
+                Lap.TimingSource.HAMMER_TIMING,
+                invalidUrl
+        ));
+
+        verify(sessionRepository, never()).save(any(RaceSession.class));
+        verify(apexTimingClient, never()).disconnect();
+        verify(hammerTimingClient, never()).disconnect();
+    }
+
+    @Test
+    void acceptsAndStoresHammerSessionPageUrl() {
+        String pageUrl = "https://live.hammertiming.com/kartvolan?session=0500ea49-b7c5-4e87-94e6-1166d6e297fe";
+        when(sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE)).thenReturn(Optional.empty());
+        when(sessionRepository.save(any(RaceSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(hammerTimingClient.validatePageUrl(pageUrl)).thenReturn(pageUrl);
+        when(hammerTimingClient.isConnected()).thenReturn(false);
+
+        RaceSession session = liveTimingService.startSession(
+                "42", "Race", Lap.TimingSource.HAMMER_TIMING, pageUrl);
+
+        assertEquals(pageUrl, session.getTimingUrl());
+        verify(hammerTimingClient).connect(pageUrl);
     }
 }

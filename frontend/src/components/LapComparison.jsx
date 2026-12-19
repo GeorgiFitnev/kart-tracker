@@ -19,7 +19,7 @@ export function LapComparison({
         <div>
           <div className={styles.eyebrow}>Live pace check</div>
           <h2>Your last lap vs the class</h2>
-          <p>Compared with the fastest latest laps from other karts in your table’s color category.</p>
+          <p>Compared with the fastest latest laps from other karts in the same live-timing category.</p>
         </div>
         <div className={styles.selector} aria-label="Reference group size">
           {TOP_COUNTS.map(count => (
@@ -35,16 +35,16 @@ export function LapComparison({
         </div>
       </header>
 
-      {timingSource !== 'APEX_TIMING' || comparison?.supported === false ? (
-        <div className={styles.message}>Lap comparison is available with Apex Timing.</div>
+      {timingSource === 'MANUAL' || comparison?.supported === false ? (
+        <div className={styles.message}>Lap comparison needs a live timing feed with category data.</div>
       ) : loading ? (
         <div className={styles.message}>Loading category lap data…</div>
       ) : !comparison?.ownLastLapMs ? (
-        <div className={styles.message}>Waiting for your first lap and category color from live timing.</div>
+        <div className={styles.message}>Waiting for your first lap and category from live timing.</div>
       ) : !comparison.categoryColor ? (
-        <div className={styles.message}>Your category color has not been detected in the timing table yet.</div>
+        <div className={styles.message}>This timing feed has not provided category data for your kart.</div>
       ) : comparison.competitorsIncluded === 0 ? (
-        <div className={styles.message}>Waiting for other karts in your color category to complete a lap.</div>
+        <div className={styles.message}>Waiting for other karts in your category to complete a lap.</div>
       ) : (
         <>
           <section className={styles.summary}>
@@ -66,7 +66,7 @@ export function LapComparison({
           </section>
 
           <section className={styles.competitors}>
-            <div className={styles.listTitle}>Fastest latest laps · same color category</div>
+            <div className={styles.listTitle}>Fastest latest laps · same category</div>
             {comparison.competitors.map((competitor, index) => (
               <div className={styles.row} key={competitor.kartNumber}>
                 <span className={styles.rank}>{index + 1}</span>

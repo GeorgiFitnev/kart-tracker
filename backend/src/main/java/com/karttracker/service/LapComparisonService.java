@@ -31,7 +31,7 @@ public class LapComparisonService {
 
         RaceSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new IllegalArgumentException("Session was not found"));
-        if (session.getTimingSource() != Lap.TimingSource.APEX_TIMING) {
+        if (session.getTimingSource() == Lap.TimingSource.MANUAL) {
             return unavailable(topCount);
         }
 

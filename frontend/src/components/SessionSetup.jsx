@@ -88,11 +88,15 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
                 type="text"
                 value={timingUrl}
                 onChange={e => setTimingUrl(e.target.value)}
-                placeholder="8013  ·  wss://…  ·  live-timing link"
-                required={timingSource === 'APEX_TIMING'}
+                placeholder={timingSource === 'HAMMER_TIMING'
+                  ? 'https://live.hammertiming.com/track?session=…'
+                  : '8013  ·  wss://…  ·  live-timing link'}
+                required
               />
               <small>
-                A port (e.g. 8013), a full wss:// URL, or the live-timing page link — the port is then looked up automatically. Apex uses a different port per track.
+                {timingSource === 'HAMMER_TIMING'
+                  ? 'Paste the HammerTiming live session page URL, including its ?session=… value.'
+                  : 'A port (e.g. 8013), a full wss:// URL, or the live-timing page link — the port is then looked up automatically. Apex uses a different port per track.'}
               </small>
             </div>
           )}

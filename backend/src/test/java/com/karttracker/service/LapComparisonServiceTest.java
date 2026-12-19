@@ -57,18 +57,49 @@ class LapComparisonServiceTest {
     }
 
     @Test
+    void comparesHammerTimingLapsWhenTheFeedProvidesCategories() {
+        RaceSession session = RaceSession.builder()
+                .id("session")
+                .kartNumber("42")
+                .timingSource(Lap.TimingSource.HAMMER_TIMING)
+                .build();
+        when(sessionRepository.findById("session")).thenReturn(Optional.of(session));
+        when(lapRepository.findBySessionIdOrderByLapNumberAsc("session")).thenReturn(List.of(
+                lap("42", 8, 65_000, "Pro", Lap.TimingSource.HAMMER_TIMING),
+                lap("12", 8, 60_000, "Pro", Lap.TimingSource.HAMMER_TIMING),
+                lap("18", 6, 62_000, "Pro", Lap.TimingSource.HAMMER_TIMING)
+        ));
+
+        var comparison = lapComparisonService.compare("session", 3);
+
+        assertEquals(61_000L, comparison.referenceAverageLapMs());
+        assertEquals(4_000L, comparison.deltaMs());
+        assertEquals(2, comparison.competitorsIncluded());
+    }
+
+    @Test
     void onlyAllowsSupportedReferenceGroupSizes() {
         assertThrows(IllegalArgumentException.class,
                 () -> lapComparisonService.compare("session", 4));
     }
 
     private Lap lap(String kartNumber, int lapNumber, long lapTimeMs, String categoryColor) {
+        return lap(kartNumber, lapNumber, lapTimeMs, categoryColor, Lap.TimingSource.APEX_TIMING);
+    }
+
+    private Lap lap(
+            String kartNumber,
+            int lapNumber,
+            long lapTimeMs,
+            String categoryColor,
+            Lap.TimingSource source
+    ) {
         return Lap.builder()
                 .kartNumber(kartNumber)
                 .lapNumber(lapNumber)
                 .lapTimeMs(lapTimeMs)
                 .timestamp(Instant.parse("2026-01-01T10:00:00Z").plusSeconds(lapNumber))
-                .source(Lap.TimingSource.APEX_TIMING)
+                .source(source)
                 .categoryColor(categoryColor)
                 .sessionId("session")
                 .build();

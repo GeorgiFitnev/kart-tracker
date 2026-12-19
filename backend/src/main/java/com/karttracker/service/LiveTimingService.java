@@ -25,10 +25,14 @@ public class LiveTimingService {
     public RaceSession startSession(String kartNumber, String sessionName,
                                     Lap.TimingSource timingSource, String timingUrl) {
 
-        // Resolve first: if the link cannot be resolved, the running session stays untouched
-        String resolvedUrl = (timingSource == Lap.TimingSource.APEX_TIMING && timingUrl != null && !timingUrl.isBlank())
-                ? ApexUrlResolver.resolve(timingUrl)
-                : timingUrl;
+        // Validate first: if the link cannot be resolved, the running session stays untouched.
+        String resolvedUrl = switch (timingSource) {
+            case APEX_TIMING -> timingUrl != null && !timingUrl.isBlank()
+                    ? ApexUrlResolver.resolve(timingUrl)
+                    : timingUrl;
+            case HAMMER_TIMING -> hammerTimingClient.validatePageUrl(timingUrl);
+            case MANUAL -> timingUrl;
+        };
 
         sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE).ifPresent(s -> {
             s.setStatus(RaceSession.SessionStatus.FINISHED);

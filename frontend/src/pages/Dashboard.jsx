@@ -45,8 +45,8 @@ export function Dashboard() {
     )
   }
 
-  // Apex Timing reports pit entries/exits itself, so the crew does not press anything
-  const autoPit = session.timingSource === 'APEX_TIMING'
+  // Both live timing feeds report pit entries/exits; manual timing needs the pit crew.
+  const autoPit = session.timingSource !== 'MANUAL'
 
   return (
     <div className={styles.root}>

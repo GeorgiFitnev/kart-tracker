@@ -26,6 +26,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -36,6 +40,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 @Slf4j
 public abstract class TimingWebSocketClient {
+
+    private static final ScheduledExecutorService KEEP_ALIVE_EXECUTOR =
+            Executors.newSingleThreadScheduledExecutor(task -> {
+                Thread thread = new Thread(task, "timing-websocket-keepalive");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     /** The feed says a kart entered (entering = true) or left (false) the pit. */
     public record PitSignal(String kartNumber, boolean entering) { }
@@ -61,6 +72,7 @@ public abstract class TimingWebSocketClient {
 
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private volatile WebSocket webSocket;
+    private volatile ScheduledFuture<?> keepAliveTask;
     private final AtomicBoolean connected = new AtomicBoolean(false);
     private final AtomicBoolean connecting = new AtomicBoolean(false);
     private BufferedWriter recorder;
@@ -80,6 +92,9 @@ public abstract class TimingWebSocketClient {
 
     /** Optional text frame to send right after connecting (null = none). */
     protected String getInitMessage() { return null; }
+
+    /** Optional text frame to send periodically to keep the provider connection alive. */
+    protected String getKeepAliveMessage() { return null; }
 
     /** Called on every new connection and before a replay: reset any parser state. */
     protected void onConnected() { }
@@ -112,6 +127,7 @@ public abstract class TimingWebSocketClient {
         webSocket = null;               // events from the old socket are ignored from now on
         connected.set(false);
         connecting.set(false);
+        cancelKeepAlive();
         closeRecorder();
         if (old != null) {
             try { old.sendClose(WebSocket.NORMAL_CLOSURE, "bye"); } catch (Exception ignored) { }
@@ -135,6 +151,7 @@ public abstract class TimingWebSocketClient {
             log.info("[{}] WebSocket connected", getSource());
             String hello = getInitMessage();
             if (hello != null && !hello.isBlank()) ws.sendText(hello, true);
+            scheduleKeepAlive(ws);
             ws.request(1);
         }
 
@@ -158,6 +175,7 @@ public abstract class TimingWebSocketClient {
                 webSocket = null;
                 connected.set(false);
                 connecting.set(false);
+                cancelKeepAlive();
                 closeRecorder();
                 log.warn("[{}] WebSocket closed: {} {}", getSource(), statusCode, reason);
             }
@@ -170,9 +188,35 @@ public abstract class TimingWebSocketClient {
                 webSocket = null;
                 connected.set(false);
                 connecting.set(false);
+                cancelKeepAlive();
                 closeRecorder();
             }
             log.error("[{}] WebSocket error: {}", getSource(), error.toString());
+        }
+    }
+
+    private void scheduleKeepAlive(WebSocket ws) {
+        String message = getKeepAliveMessage();
+        if (message == null || message.isBlank()) return;
+
+        cancelKeepAlive();
+        keepAliveTask = KEEP_ALIVE_EXECUTOR.scheduleAtFixedRate(() -> {
+            if (ws != webSocket || ws.isOutputClosed()) {
+                cancelKeepAlive();
+                return;
+            }
+            ws.sendText(message, true).exceptionally(error -> {
+                log.warn("[{}] Keep-alive send failed: {}", getSource(), error.toString());
+                return null;
+            });
+        }, 25, 25, TimeUnit.SECONDS);
+    }
+
+    private void cancelKeepAlive() {
+        ScheduledFuture<?> task = keepAliveTask;
+        if (task != null) {
+            task.cancel(false);
+            keepAliveTask = null;
         }
     }
 
@@ -190,7 +234,8 @@ public abstract class TimingWebSocketClient {
 
             for (Lap lap : result.laps()) {
                 if (!session.getKartNumber().equals(lap.getKartNumber())
-                        && getSource() != Lap.TimingSource.APEX_TIMING) continue;
+                        && getSource() != Lap.TimingSource.APEX_TIMING
+                        && getSource() != Lap.TimingSource.HAMMER_TIMING) continue;
                 if (lapRepository.existsBySessionIdAndKartNumberAndLapNumber(
                         session.getId(), lap.getKartNumber(), lap.getLapNumber())) continue;
 

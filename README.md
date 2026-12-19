@@ -1,10 +1,10 @@
 # KartTracker — Endurance Race Manager
 
 Live kart pace tracking for endurance races. Track lap times as they arrive,
-compare your latest lap with the fastest recent laps in the same color-coded
-category, review performance by pit lane, and analyze pace before and after stops.
-Competitor comparison currently uses **ApexTiming**; HammerTiming parsing remains
-a placeholder.
+compare your latest lap with the fastest recent laps in the same category, review
+performance by pit lane, and analyze pace before and after stops. Live feeds are
+supported for **ApexTiming** and **HammerTiming**; category comparison requires
+the selected feed to provide category data.
 
 ---
 
@@ -27,7 +27,8 @@ karttracker/
 │   └── src/main/java/com/karttracker/
 │       ├── controller/   RaceController, PitStopController, TimingController, LaneSettingsController
 │       ├── service/      LiveTimingService, PitStopService, LapAnalysisService, LapComparisonService
-│       │                 LaneSettingsService, ApexTimingClient, HammerTimingClient, SseEmitterService
+│       │                 LaneSettingsService, ApexTimingClient, HammerTimingClient, HammerTimingParser
+│       │                 HammerTimingUrlResolver, SseEmitterService
 │       ├── model/        Lap, PitStop, RaceSession, LaneSetting
 │       ├── repository/   JPA repos for each entity
 │       └── dto/          LapWindowDto, LapComparisonDto
@@ -55,7 +56,12 @@ In the start form choose the source and paste the **Timing URL**.
   feed so it can compare your latest lap with the fastest latest laps in your color-coded category. Manual lookup:
   DevTools → Network → WS. The parser (`ApexFrameParser`) is built from real captured frames and covered by
   `ApexFrameParserTest`.
-- **HammerTiming**: the parser is still a placeholder; it needs a capture from a live page.
+- **HammerTiming**: paste the public session page URL, including its `?session=<UUID>` value
+  (for example, `https://live.hammertiming.com/kartvolan?session=...`). KartTracker derives the
+  live WebSocket endpoint, subscribes to the selected session, and tracks lap times and pit state.
+  Category comparison is available when HammerTiming supplies category information; the example
+  Volan session has categories disabled, so the category comparison panel will remain unavailable
+  for that session.
 - **Manual**: no socket, add laps with the curl command below.
 
 ### 2. Record and replay races
@@ -207,8 +213,9 @@ their average with your latest lap. A positive delta means your lap was slower; 
 The view refreshes as competitor laps arrive. If fewer than the selected number of competitors have a lap, it uses
 the available karts and displays the actual count.
 
-This comparison is available with **ApexTiming**. Other sources can still be used for your own lap tracking, but
-do not currently provide competitor category comparisons.
+This comparison works with **ApexTiming** and **HammerTiming** when the feed provides category data. Some
+HammerTiming races have categories disabled; lap tracking and pit detection still work, but category comparison
+is unavailable for those sessions.
 
 ## Lane and Stint Performance
 

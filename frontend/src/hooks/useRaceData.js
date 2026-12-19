@@ -55,7 +55,7 @@ export function useRaceData() {
   useEffect(() => { loadSession() }, [loadSession])
 
   const refreshLapComparison = useCallback(async () => {
-    if (!session || session.timingSource !== 'APEX_TIMING') return
+    if (!session || session.timingSource === 'MANUAL') return
     try {
       setLapComparison(await TimingAPI.getLapComparison(session.id, comparisonTopCount))
     } catch (e) {
@@ -64,7 +64,7 @@ export function useRaceData() {
   }, [session, comparisonTopCount])
 
   useEffect(() => {
-    if (!session || session.timingSource !== 'APEX_TIMING') {
+    if (!session || session.timingSource === 'MANUAL') {
       setLapComparison(null)
       setComparisonLoading(false)
       return
