@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -22,8 +23,8 @@ import java.util.regex.Pattern;
  *  - When a kart completes a lap it sends   r{rowId}|*|{lapTimeMs}|   (lap time as integer milliseconds).
  *    The lap counter cell (tlp) is usually updated in the same message, before the "*" line.
  *
- * Laps: emitted on each "*" line. The lap number comes from the tlp cell; if that cell has not been updated
- * yet, it is the previous lap number + 1.
+ * Laps: emitted on each "*" line. The lap number comes from the tlp cell when present and current;
+ * otherwise it is the previous lap number + 1.
  *
  * Pit: a kart is "in the pit" while its status cell has the CSS class {@code pitInClass} (default "si") or its
  * time-on-track cell has the class {@code pitTimeClass} (default "to"). Both defaults were inferred from one capture
@@ -41,9 +42,10 @@ public class ApexFrameParser {
     public record Result(List<ParsedLap> laps, List<PitEvent> pitEvents) {}
 
     private static final int DEFAULT_KART_COL = 3;
-    private static final int DEFAULT_LAPS_COL = 9;
+    private static final int DEFAULT_LAPS_COL = -1;
     private static final int DEFAULT_STATUS_COL = 2;
     private static final int DEFAULT_TRACK_COL = 10;
+    private static final int DEFAULT_TEAM_COL = -1;
 
     private static final Pattern HEADER_CELL = Pattern.compile("data-id=\"c(\\d+)\"\\s+data-type=\"([^\"]*)\"");
     private static final Pattern GRID_CELL   = Pattern.compile("data-id=\"r(\\d+)c(\\d+)\"(?:\\s+class=\"([^\"]*)\")?[^>]*>([^<]*)<");
@@ -57,6 +59,7 @@ public class ApexFrameParser {
     private int lapsCol = DEFAULT_LAPS_COL;
     private int statusCol = DEFAULT_STATUS_COL;
     private int trackCol = DEFAULT_TRACK_COL;
+    private int teamCol = DEFAULT_TEAM_COL;
 
     /** rowId -> (column -> value) */
     private final Map<String, Map<Integer, String>> cells = new HashMap<>();
@@ -64,6 +67,9 @@ public class ApexFrameParser {
     private final Map<String, Map<Integer, String>> classes = new HashMap<>();
     /** rowId -> last lap number we have seen/emitted */
     private final Map<String, Integer> lastLap = new HashMap<>();
+    /** rowId -> last lap time, used to ignore a repeated Apex lap event */
+    private final Map<String, Long> lastLapTime = new HashMap<>();
+    private boolean historicalReplay;
     /** rowId -> was the kart in the pit at the last check */
     private final Map<String, Boolean> inPit = new HashMap<>();
 
@@ -82,11 +88,14 @@ public class ApexFrameParser {
         cells.clear();
         classes.clear();
         lastLap.clear();
+        lastLapTime.clear();
         inPit.clear();
+        historicalReplay = false;
         kartCol = DEFAULT_KART_COL;
         lapsCol = DEFAULT_LAPS_COL;
         statusCol = DEFAULT_STATUS_COL;
         trackCol = DEFAULT_TRACK_COL;
+        teamCol = DEFAULT_TEAM_COL;
     }
 
     /** Laps only (kept for callers that do not care about the pit). */
@@ -134,6 +143,26 @@ public class ApexFrameParser {
         return new Result(laps, pit);
     }
 
+    public synchronized void beginHistoricalReplay() {
+        lastLap.clear();
+        lastLapTime.clear();
+        historicalReplay = true;
+    }
+
+    public synchronized void endHistoricalReplay() {
+        historicalReplay = false;
+    }
+
+    public synchronized Optional<String> teamNameForKart(String kartNumber) {
+        if (kartNumber == null || kartNumber.isBlank() || teamCol < 0) return Optional.empty();
+        for (String row : cells.keySet()) {
+            if (!kartNumber.trim().equals(cell(row, kartCol))) continue;
+            String teamName = cell(row, teamCol);
+            if (teamName != null && !teamName.isBlank()) return Optional.of(teamName.trim());
+        }
+        return Optional.empty();
+    }
+
     // ── internals ────────────────────────────────────────────────────────────
 
     private void loadGrid(String line, List<PitEvent> pit) {
@@ -144,6 +173,7 @@ public class ApexFrameParser {
         lapsCol = DEFAULT_LAPS_COL;
         statusCol = DEFAULT_STATUS_COL;
         trackCol = DEFAULT_TRACK_COL;
+        teamCol = DEFAULT_TEAM_COL;
         Matcher h = HEADER_CELL.matcher(html);
         while (h.find()) {
             int col = Integer.parseInt(h.group(1));
@@ -152,6 +182,7 @@ public class ApexFrameParser {
                 case "tlp" -> lapsCol = col;
                 case "sta" -> statusCol = col;
                 case "otr" -> trackCol = col;
+                case "dr" -> teamCol = col;
                 default -> { }
             }
         }
@@ -165,9 +196,11 @@ public class ApexFrameParser {
             classes.computeIfAbsent(c.group(1), k -> new HashMap<>()).put(col, c.group(3) == null ? "" : c.group(3));
         }
 
-        // Seed lap counters so the first lap after connecting gets the right number
-        for (String row : cells.keySet()) {
-            lastLap.merge(row, toInt(cell(row, lapsCol)), Math::max);
+        // Seed live counters; historical replay counts each lap event from race start instead.
+        if (!historicalReplay && lapsCol >= 0) {
+            for (String row : cells.keySet()) {
+                lastLap.merge(row, toInt(cell(row, lapsCol)), Math::max);
+            }
         }
 
         // Report the pit state of every kart once
@@ -201,10 +234,15 @@ public class ApexFrameParser {
         String kart = cell(row, kartCol);
         if (kart == null || kart.isBlank()) return null;   // row not in the grid we know
 
-        int cellLaps = toInt(cell(row, lapsCol));
+        int cellLaps = lapsCol >= 0 ? toInt(cell(row, lapsCol)) : 0;
         int previous = lastLap.getOrDefault(row, 0);
-        int lapNumber = cellLaps > previous ? cellLaps : previous + 1;
+        if (lastLapTime.getOrDefault(row, Long.MIN_VALUE) == lapTimeMs) {
+            if (!historicalReplay && cellLaps > previous) lastLap.put(row, cellLaps);
+            return null;
+        }
+        int lapNumber = !historicalReplay && cellLaps > previous ? cellLaps : previous + 1;
         lastLap.put(row, lapNumber);
+        lastLapTime.put(row, lapTimeMs);
 
         String categoryColor = cssClass(row, kartCol);
         return new ParsedLap(kart.trim(), lapNumber, lapTimeMs,

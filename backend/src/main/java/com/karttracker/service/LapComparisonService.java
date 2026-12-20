@@ -23,6 +23,7 @@ public class LapComparisonService {
 
     private final LapRepository lapRepository;
     private final RaceSessionRepository sessionRepository;
+    private final ApexTimingClient apexTimingClient;
 
     public LapComparisonDto compare(String sessionId, int topCount) {
         if (!ALLOWED_TOP_COUNTS.contains(topCount)) {
@@ -49,19 +50,34 @@ public class LapComparisonService {
 
         Lap ownLastLap = latestLapByKart.get(session.getKartNumber());
         if (ownLastLap == null || ownLastLap.getCategoryColor() == null) {
-            return new LapComparisonDto(true, null, topCount, 0,
+            return new LapComparisonDto(true, null, null, false, topCount, 0,
                     ownLastLap == null ? null : ownLastLap.getLapTimeMs(),
                     null, null, List.of());
         }
 
-        List<Lap> topCompetitors = latestLapByKart.values().stream()
+        List<String> observedColorClasses = latestLapByKart.values().stream()
+                .map(Lap::getCategoryColor)
+                .filter(color -> color != null && !color.isBlank())
+                .toList();
+        String categoryLabel = ApexCategoryClassifier
+                .categoryFor(ownLastLap.getCategoryColor(), observedColorClasses)
+                .orElse(null);
+        List<Lap> categoryCompetitors = latestLapByKart.values().stream()
                 .filter(lap -> !lap.getKartNumber().equals(session.getKartNumber()))
-                .filter(lap -> ownLastLap.getCategoryColor().equalsIgnoreCase(lap.getCategoryColor()))
+                .filter(lap -> sameCategory(
+                        ownLastLap.getCategoryColor(), categoryLabel, lap.getCategoryColor(),
+                        observedColorClasses))
                 .sorted(Comparator.comparingLong(Lap::getLapTimeMs))
+                .toList();
+        boolean ownFastestInCategory = !categoryCompetitors.isEmpty()
+                && categoryCompetitors.stream()
+                .noneMatch(lap -> lap.getLapTimeMs() < ownLastLap.getLapTimeMs());
+        List<Lap> topCompetitors = categoryCompetitors.stream()
                 .limit(topCount)
                 .toList();
         if (topCompetitors.isEmpty()) {
-            return new LapComparisonDto(true, ownLastLap.getCategoryColor(), topCount, 0,
+            return new LapComparisonDto(
+                    true, ownLastLap.getCategoryColor(), categoryLabel, ownFastestInCategory, topCount, 0,
                     ownLastLap.getLapTimeMs(), null, null, List.of());
         }
 
@@ -70,11 +86,18 @@ public class LapComparisonService {
                 .average()
                 .orElseThrow());
         List<LapComparisonDto.CompetitorLap> competitors = topCompetitors.stream()
-                .map(lap -> new LapComparisonDto.CompetitorLap(lap.getKartNumber(), lap.getLapTimeMs()))
+                .map(lap -> new LapComparisonDto.CompetitorLap(
+                        lap.getKartNumber(),
+                        session.getTimingSource() == Lap.TimingSource.APEX_TIMING
+                                ? apexTimingClient.teamNameForKart(lap.getKartNumber()).orElse(null)
+                                : null,
+                        lap.getLapTimeMs()))
                 .toList();
         return new LapComparisonDto(
                 true,
                 ownLastLap.getCategoryColor(),
+                categoryLabel,
+                ownFastestInCategory,
                 topCount,
                 topCompetitors.size(),
                 ownLastLap.getLapTimeMs(),
@@ -85,6 +108,20 @@ public class LapComparisonService {
     }
 
     private LapComparisonDto unavailable(int topCount) {
-        return new LapComparisonDto(false, null, topCount, 0, null, null, null, List.of());
+        return new LapComparisonDto(false, null, null, false, topCount, 0, null, null, null, List.of());
+    }
+
+    private boolean sameCategory(
+            String ownColorClass,
+            String ownCategoryLabel,
+            String competitorColorClass,
+            List<String> observedColorClasses
+    ) {
+        if (ownCategoryLabel != null) {
+            return ApexCategoryClassifier.categoryFor(competitorColorClass, observedColorClasses)
+                    .filter(ownCategoryLabel::equals)
+                    .isPresent();
+        }
+        return ownColorClass.equalsIgnoreCase(competitorColorClass);
     }
 }

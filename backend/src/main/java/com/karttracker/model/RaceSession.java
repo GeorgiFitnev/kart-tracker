@@ -1,5 +1,6 @@
 package com.karttracker.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -39,6 +40,10 @@ public class RaceSession {
     /** WebSocket URL of the live timing feed (differs per track for Apex Timing) */
     @Column(length = 500)
     private String timingUrl;
+
+    @JsonIgnore
+    @Column(length = 255)
+    private String timingOrigin;
 
     private Instant startedAt;
     private Instant finishedAt;

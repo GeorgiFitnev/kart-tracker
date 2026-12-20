@@ -20,9 +20,6 @@ export function LiveLapTicker({ laps, bestLapMs, avgLapMs }) {
     )
   }
 
-  // Show last 50 laps to avoid DOM bloat
-  const visible = laps.slice(-50)
-
   return (
     <div className={styles.wrap}>
       <div className={styles.header}>
@@ -32,7 +29,7 @@ export function LiveLapTicker({ laps, bestLapMs, avgLapMs }) {
         <span>Source</span>
       </div>
       <div className={styles.list} ref={listRef}>
-        {visible.map((lap, i) => {
+        {laps.map((lap, i) => {
           const delta = avgLapMs ? lap.lapTimeMs - avgLapMs : null
           const isBest = lap.lapTimeMs === bestLapMs && !lap.pitLap
           const isPit  = lap.pitLap
@@ -43,7 +40,7 @@ export function LiveLapTicker({ laps, bestLapMs, avgLapMs }) {
               className={`${styles.row}
                 ${isBest ? styles.best : ''}
                 ${isPit  ? styles.pit  : ''}
-                ${i === visible.length - 1 ? styles.latest : ''}
+                ${i === laps.length - 1 ? styles.latest : ''}
               `}
             >
               <span className={styles.lapNum}>{lap.lapNumber}</span>

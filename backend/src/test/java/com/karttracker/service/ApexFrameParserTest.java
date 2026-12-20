@@ -47,6 +47,17 @@ class ApexFrameParserTest {
     }
 
     @Test
+    void repeatedLapEventDoesNotCreateAnotherLap() {
+        ApexFrameParser p = initialised();
+
+        p.parse("r95480c9|in|16");
+        assertEquals(16, p.parse("r95480|*|55937|").get(0).lapNumber());
+        p.parse("r95480c9|in|17");
+        assertTrue(p.parse("r95480|*|55937|").isEmpty());
+        assertEquals(18, p.parse("r95480|*|55938|").get(0).lapNumber());
+    }
+
+    @Test
     void severalKartsInOneMessage() {
         ApexFrameParser p = initialised();
         List<ApexFrameParser.ParsedLap> laps = p.parse("r95480|*|61123|\nr95469|*|123160|");
@@ -77,11 +88,45 @@ class ApexFrameParserTest {
     }
 
     @Test
+    void missingLapCounterDoesNotTreatTrackTimeAsLapNumber() {
+        ApexFrameParser p = new ApexFrameParser();
+        p.parse("grid||<tbody><tr><td data-id=\"c3\" data-type=\"no\">Kart</td>"
+                + "<td data-id=\"c9\" data-type=\"otr\">Track time</td></tr><tr>"
+                + "<td data-id=\"r7c3\" class=\"no8\">51</td><td data-id=\"r7c9\" class=\"in\">45</td>"
+                + "</tr></tbody>");
+
+        assertEquals(1, p.parse("r7|*|70000|").get(0).lapNumber());
+        assertEquals(2, p.parse("r7|*|71000|").get(0).lapNumber());
+    }
+
+    @Test
+    void historicalReplayCountsFromRaceStartInsteadOfCurrentGridCounter() {
+        ApexFrameParser p = initialised();
+        p.beginHistoricalReplay();
+
+        assertEquals(1, p.parse("r95480|*|70000|").get(0).lapNumber());
+        assertTrue(p.parse("r95480|*|70000|").isEmpty());
+        assertEquals(2, p.parse("r95480|*|71000|").get(0).lapNumber());
+
+        p.endHistoricalReplay();
+        p.parse("r95480c9|in|17");
+        assertEquals(17, p.parse("r95480|*|72000|").get(0).lapNumber());
+    }
+
+    @Test
     void categoryColorComesFromTheKartNumberCellClass() {
         ApexFrameParser p = initialised();
         p.parse("r95480c3|no16|24");
 
         assertEquals("no16", p.parse("r95480|*|70000|").get(0).categoryColor());
+    }
+
+    @Test
+    void readsTeamNamesFromTheDriverColumn() {
+        ApexFrameParser p = initialised();
+
+        assertEquals("KARTING CENTER TOURS 2", p.teamNameForKart("24").orElseThrow());
+        assertTrue(p.teamNameForKart("999").isEmpty());
     }
 
     // ── pit detection ────────────────────────────────────────────────────────

@@ -15,7 +15,9 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -26,6 +28,9 @@ class LapComparisonServiceTest {
 
     @Mock
     private RaceSessionRepository sessionRepository;
+
+    @Mock
+    private ApexTimingClient apexTimingClient;
 
     @InjectMocks
     private LapComparisonService lapComparisonService;
@@ -46,14 +51,17 @@ class LapComparisonServiceTest {
                 lap("27", 7, 63_000, "no8"),
                 lap("31", 9, 50_000, "no16")
         ));
+        when(apexTimingClient.teamNameForKart("18")).thenReturn(Optional.of("KLN3"));
 
         var comparison = lapComparisonService.compare("session", 3);
 
         assertEquals(64_000L, comparison.referenceAverageLapMs());
         assertEquals(1_000L, comparison.deltaMs());
         assertEquals(3, comparison.competitorsIncluded());
+        assertFalse(comparison.ownFastestInCategory());
         assertEquals(List.of("18", "27", "12"),
                 comparison.competitors().stream().map(c -> c.kartNumber()).toList());
+        assertEquals("KLN3", comparison.competitors().get(0).teamName());
     }
 
     @Test
@@ -75,6 +83,68 @@ class LapComparisonServiceTest {
         assertEquals(61_000L, comparison.referenceAverageLapMs());
         assertEquals(4_000L, comparison.deltaMs());
         assertEquals(2, comparison.competitorsIncluded());
+    }
+
+    @Test
+    void detectsRedProAndBlueAmateurScheme() {
+        RaceSession session = RaceSession.builder()
+                .id("session")
+                .kartNumber("42")
+                .timingSource(Lap.TimingSource.APEX_TIMING)
+                .build();
+        when(sessionRepository.findById("session")).thenReturn(Optional.of(session));
+        when(lapRepository.findBySessionIdOrderByLapNumberAsc("session")).thenReturn(List.of(
+                lap("42", 8, 65_000, "notc16711680"),
+                lap("12", 8, 60_000, "notc16711680"),
+                lap("18", 6, 62_000, "notc16711680"),
+                lap("27", 7, 50_000, "notc255")
+        ));
+
+        var comparison = lapComparisonService.compare("session", 3);
+
+        assertEquals("PRO", comparison.categoryLabel());
+        assertEquals(2, comparison.competitorsIncluded());
+    }
+
+    @Test
+    void detectsBlueProGoldAndSilverScheme() {
+        RaceSession session = RaceSession.builder()
+                .id("session")
+                .kartNumber("42")
+                .timingSource(Lap.TimingSource.APEX_TIMING)
+                .build();
+        when(sessionRepository.findById("session")).thenReturn(Optional.of(session));
+        when(lapRepository.findBySessionIdOrderByLapNumberAsc("session")).thenReturn(List.of(
+                lap("42", 8, 65_000, "notc255"),
+                lap("12", 8, 60_000, "notc255"),
+                lap("18", 6, 62_000, "notc16766720"),
+                lap("27", 7, 63_000, "notc12632256")
+        ));
+
+        var comparison = lapComparisonService.compare("session", 3);
+
+        assertEquals("PRO", comparison.categoryLabel());
+        assertEquals(1, comparison.competitorsIncluded());
+    }
+
+    @Test
+    void marksOwnKartFastestAgainstEveryKartInItsCategory() {
+        RaceSession session = RaceSession.builder()
+                .id("session")
+                .kartNumber("42")
+                .timingSource(Lap.TimingSource.APEX_TIMING)
+                .build();
+        when(sessionRepository.findById("session")).thenReturn(Optional.of(session));
+        when(lapRepository.findBySessionIdOrderByLapNumberAsc("session")).thenReturn(List.of(
+                lap("42", 8, 59_000, "notc16711680"),
+                lap("12", 8, 60_000, "notc16711680"),
+                lap("18", 6, 62_000, "notc16711680"),
+                lap("27", 7, 50_000, "notc255")
+        ));
+
+        var comparison = lapComparisonService.compare("session", 3);
+
+        assertTrue(comparison.ownFastestInCategory());
     }
 
     @Test

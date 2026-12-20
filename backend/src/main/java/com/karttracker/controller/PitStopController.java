@@ -66,12 +66,14 @@ public class PitStopController {
         }
     }
 
-    /** GET /api/pit/{sessionId}/stops?kartNumber=42 */
+    /** GET /api/pit/{sessionId}/stops — all karts; optionally filter with kartNumber */
     @GetMapping("/{sessionId}/stops")
     public List<PitStop> getPitStops(
             @PathVariable String sessionId,
-            @RequestParam String kartNumber) {
-        return pitStopService.getPitStops(sessionId, kartNumber);
+            @RequestParam(required = false) String kartNumber) {
+        return kartNumber == null || kartNumber.isBlank()
+                ? pitStopService.getAllPitStops(sessionId)
+                : pitStopService.getPitStops(sessionId, kartNumber);
     }
 
     /** GET /api/pit/{sessionId}/windows?kartNumber=42 — all analysis windows */

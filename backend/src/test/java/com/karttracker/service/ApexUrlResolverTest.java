@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * normalize() cases use real URLs seen in captures. The extractWsUrl() snippets are synthetic:
- * they only prove the search patterns work, not that the real page contains such text.
+ * normalize() cases use real URLs seen in captures. Extraction cases cover the socket formats
+ * found in Apex Timing pages and their configuration scripts.
  */
 class ApexUrlResolverTest {
 
@@ -52,6 +52,19 @@ class ApexUrlResolverTest {
                 ApexUrlResolver.extractWsUrl("var port = 8013;").orElseThrow());
         assertEquals("wss://live-data.apex-timing.com:8013/",
                 ApexUrlResolver.extractWsUrl("{\"port\": \"8013\"}").orElseThrow());
+    }
+
+    @Test
+    void findsConfigPortInTrackConfigurationScript() {
+        assertEquals("wss://live-data.apex-timing.com:10053/",
+                ApexUrlResolver.extractWsUrl("var configPort = 10050;").orElseThrow());
+    }
+
+    @Test
+    void derivesOriginFromApexLiveTimingPage() {
+        assertEquals("https://live.apex-timing.com",
+                ApexUrlResolver.pageOrigin("https://live.apex-timing.com/kln").orElseThrow());
+        assertTrue(ApexUrlResolver.pageOrigin("wss://live-data.apex-timing.com:10053/").isEmpty());
     }
 
     @Test

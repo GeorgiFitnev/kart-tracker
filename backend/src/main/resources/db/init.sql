@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS race_sessions (
     timing_source VARCHAR(255) NOT NULL,
     created_at DATETIME(6) NOT NULL,
     timing_url VARCHAR(500),
+    timing_origin VARCHAR(255),
     started_at DATETIME(6),
     finished_at DATETIME(6),
     PRIMARY KEY (id)

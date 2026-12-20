@@ -33,6 +33,9 @@ public class LiveTimingService {
             case HAMMER_TIMING -> hammerTimingClient.validatePageUrl(timingUrl);
             case MANUAL -> timingUrl;
         };
+        String timingOrigin = timingSource == Lap.TimingSource.APEX_TIMING
+                ? ApexUrlResolver.pageOrigin(timingUrl).orElse(null)
+                : null;
 
         sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE).ifPresent(s -> {
             s.setStatus(RaceSession.SessionStatus.FINISHED);
@@ -48,13 +51,14 @@ public class LiveTimingService {
                 .kartNumber(kartNumber)
                 .timingSource(timingSource)
                 .timingUrl(resolvedUrl == null || resolvedUrl.isBlank() ? null : resolvedUrl.trim())
+                .timingOrigin(timingOrigin)
                 .status(RaceSession.SessionStatus.ACTIVE)
                 .createdAt(Instant.now())
                 .startedAt(Instant.now())
                 .build();
         sessionRepository.save(session);
 
-        connectSource(timingSource, session.getTimingUrl());
+        connectSource(session);
         log.info("Started session {} for kart {} via {}", session.getId(), kartNumber, timingSource);
         return session;
     }
@@ -86,13 +90,20 @@ public class LiveTimingService {
     /** Reconnect dropped sockets every 30 s while a session is active. */
     @Scheduled(fixedDelay = 30_000)
     public void maintainConnections() {
-        getActiveSession().ifPresent(s -> connectSource(s.getTimingSource(), s.getTimingUrl()));
+        getActiveSession().ifPresent(this::connectSource);
     }
 
-    private void connectSource(Lap.TimingSource source, String url) {
-        switch (source) {
-            case APEX_TIMING -> { if (!apexTimingClient.isConnected()) apexTimingClient.connect(url); }
-            case HAMMER_TIMING -> { if (!hammerTimingClient.isConnected()) hammerTimingClient.connect(url); }
+    private void connectSource(RaceSession session) {
+        switch (session.getTimingSource()) {
+            case APEX_TIMING -> {
+                if (!apexTimingClient.isConnected()) {
+                    if (session.getTimingOrigin() == null) apexTimingClient.connect(session.getTimingUrl());
+                    else apexTimingClient.connect(session.getTimingUrl(), session.getTimingOrigin());
+                }
+            }
+            case HAMMER_TIMING -> {
+                if (!hammerTimingClient.isConnected()) hammerTimingClient.connect(session.getTimingUrl());
+            }
             case MANUAL -> log.debug("Manual source — no WebSocket connection needed");
         }
     }

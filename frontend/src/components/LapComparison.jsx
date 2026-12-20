@@ -17,7 +17,9 @@ export function LapComparison({
     <div className={styles.wrap}>
       <header className={styles.header}>
         <div>
-          <div className={styles.eyebrow}>Live pace check</div>
+          <div className={styles.eyebrow}>
+            Live pace check{comparison?.categoryLabel ? ` · ${comparison.categoryLabel}` : ''}
+          </div>
           <h2>Your last lap vs the class</h2>
           <p>Compared with the fastest latest laps from other karts in the same live-timing category.</p>
         </div>
@@ -50,7 +52,9 @@ export function LapComparison({
           <section className={styles.summary}>
             <article className={styles.metric}>
               <span>Your latest lap</span>
-              <strong>{formatMs(comparison.ownLastLapMs)}</strong>
+              <strong className={comparison.ownFastestInCategory ? styles.categoryFastest : ''}>
+                {formatMs(comparison.ownLastLapMs)}
+              </strong>
             </article>
             <article className={styles.metric}>
               <span>Top {comparison.competitorsIncluded}/{comparison.requestedTopCount} average</span>
@@ -58,7 +62,7 @@ export function LapComparison({
             </article>
             <article className={`${styles.metric} ${styles.deltaMetric}`}>
               <span>Difference</span>
-              <strong className={deltaClass}>
+              <strong className={`${deltaClass} ${comparison.ownFastestInCategory ? styles.categoryFastest : ''}`}>
                 {formatDelta(delta)}
                 <small>{delta > 0 ? 'slower' : delta < 0 ? 'faster' : 'on pace'}</small>
               </strong>
@@ -70,7 +74,10 @@ export function LapComparison({
             {comparison.competitors.map((competitor, index) => (
               <div className={styles.row} key={competitor.kartNumber}>
                 <span className={styles.rank}>{index + 1}</span>
-                <span className={styles.kart}>Kart #{competitor.kartNumber}</span>
+                <span className={styles.kart}>
+                  Kart #{competitor.kartNumber}
+                  {competitor.teamName && <small>{competitor.teamName}</small>}
+                </span>
                 <strong>{formatMs(competitor.lapTimeMs)}</strong>
               </div>
             ))}

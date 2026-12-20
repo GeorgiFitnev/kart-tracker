@@ -5,6 +5,8 @@ import java.util.List;
 public record LapComparisonDto(
         boolean supported,
         String categoryColor,
+        String categoryLabel,
+        boolean ownFastestInCategory,
         int requestedTopCount,
         int competitorsIncluded,
         Long ownLastLapMs,
@@ -12,5 +14,5 @@ public record LapComparisonDto(
         Long deltaMs,
         List<CompetitorLap> competitors
 ) {
-    public record CompetitorLap(String kartNumber, Long lapTimeMs) {}
+    public record CompetitorLap(String kartNumber, String teamName, Long lapTimeMs) {}
 }

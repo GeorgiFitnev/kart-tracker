@@ -46,11 +46,12 @@ export function LanePerformance({ lanes, pitStops, openPitStop, onAssign }) {
           <div className={styles.assignmentList}>
             {unassignedStops.map((stop, index) => {
               const isCurrent = stop.id === openPitStop?.id
+              const isOpen = stop.exitTime == null
               const selected = selectedLanes[stop.id] || lanes[0] || ''
               return (
                 <div key={stop.id} className={`${styles.assignment} ${isCurrent ? styles.current : ''}`}>
                   <div>
-                    <strong>{isCurrent ? 'Kart is in the box' : `Pit stop ${index + 1}`}</strong>
+                    <strong>{`Kart #${stop.kartNumber}${isOpen ? ' is in the box' : ` · pit stop ${index + 1}`}`}</strong>
                     <span>Stint ended on lap {stop.entryLapNumber}</span>
                   </div>
                   <div className={styles.assignControls}>

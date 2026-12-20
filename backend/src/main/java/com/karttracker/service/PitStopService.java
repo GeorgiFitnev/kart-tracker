@@ -29,7 +29,10 @@ public class PitStopService {
      * Records the current lap number and timestamp.
      */
     public PitStop enterBox(RaceSession session, String notes) {
-        String kartNumber = session.getKartNumber();
+        return enterBox(session, session.getKartNumber(), notes);
+    }
+
+    public PitStop enterBox(RaceSession session, String kartNumber, String notes) {
         String sessionId = session.getId();
 
         // Reject if there's already an open pit stop
@@ -67,7 +70,10 @@ public class PitStopService {
      * Closes the pit stop, records exit lap, computes full pre/post averages.
      */
     public LapWindowDto exitBox(RaceSession session, String notes) {
-        String kartNumber = session.getKartNumber();
+        return exitBox(session, session.getKartNumber(), notes);
+    }
+
+    public LapWindowDto exitBox(RaceSession session, String kartNumber, String notes) {
         String sessionId = session.getId();
 
         PitStop pitStop = pitStopRepository
@@ -101,6 +107,10 @@ public class PitStopService {
 
     public List<PitStop> getPitStops(String sessionId, String kartNumber) {
         return pitStopRepository.findBySessionIdAndKartNumberOrderByEntryTimeAsc(sessionId, kartNumber);
+    }
+
+    public List<PitStop> getAllPitStops(String sessionId) {
+        return pitStopRepository.findBySessionIdOrderByEntryTimeAsc(sessionId);
     }
 
     public List<LapWindowDto> getAllWindows(String sessionId, String kartNumber) {

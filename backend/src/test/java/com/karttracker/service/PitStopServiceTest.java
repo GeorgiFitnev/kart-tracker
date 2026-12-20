@@ -2,6 +2,7 @@ package com.karttracker.service;
 
 import com.karttracker.model.Lap;
 import com.karttracker.model.PitStop;
+import com.karttracker.model.RaceSession;
 import com.karttracker.repository.LapRepository;
 import com.karttracker.repository.PitStopRepository;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,6 +41,29 @@ class PitStopServiceTest {
 
     @InjectMocks
     private PitStopService pitStopService;
+
+    @Test
+    void liveTimingCanRecordACompetitorKartEnteringTheBox() {
+        RaceSession session = RaceSession.builder()
+                .id("session")
+                .kartNumber("42")
+                .build();
+        when(pitStopRepository.findBySessionIdAndKartNumberAndExitTimeIsNull("session", "52"))
+                .thenReturn(Optional.empty());
+        when(lapRepository.findMaxLapNumber("session", "52")).thenReturn(Optional.of(17));
+        when(pitStopRepository.save(any(PitStop.class))).thenAnswer(invocation -> {
+            PitStop stop = invocation.getArgument(0);
+            stop.setId(3L);
+            return stop;
+        });
+
+        PitStop result = pitStopService.enterBox(session, "52", "Detected from live timing");
+
+        assertEquals("52", result.getKartNumber());
+        assertEquals(17, result.getEntryLapNumber());
+        verify(lapAnalysisService).computeWindow(result);
+        verify(sseEmitterService).broadcastPitEntry("session", result);
+    }
 
     @Test
     void laneAssignmentStoresAverageAndCountForTheCompletedStint() {

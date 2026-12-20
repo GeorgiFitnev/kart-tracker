@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executors;
@@ -31,6 +32,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Base class for the live timing WebSocket clients.
@@ -75,6 +77,7 @@ public abstract class TimingWebSocketClient {
     private volatile ScheduledFuture<?> keepAliveTask;
     private final AtomicBoolean connected = new AtomicBoolean(false);
     private final AtomicBoolean connecting = new AtomicBoolean(false);
+    private final AtomicLong connectionGeneration = new AtomicLong();
     private BufferedWriter recorder;
 
     // ── Provider-specific ────────────────────────────────────────────────────
@@ -99,10 +102,18 @@ public abstract class TimingWebSocketClient {
     /** Called on every new connection and before a replay: reset any parser state. */
     protected void onConnected() { }
 
+    /** Called when the provider's WebSocket fails before or after opening. */
+    protected void onConnectionFailure(String target, Throwable cause) { }
+
     // ── Connection ───────────────────────────────────────────────────────────
 
     /** Non-blocking. Safe to call repeatedly (the reconnect scheduler does). */
     public void connect(String url) {
+        connect(url, getOrigin());
+    }
+
+    /** Connects with a page-specific Origin when one is known. */
+    public void connect(String url, String origin) {
         String target = (url == null || url.isBlank()) ? getDefaultWsUrl() : url.trim();
         if (target == null || target.isBlank()) {
             log.error("[{}] No timing URL configured for this session", getSource());
@@ -110,19 +121,22 @@ public abstract class TimingWebSocketClient {
         }
         if (connected.get() || !connecting.compareAndSet(false, true)) return;
 
+        long generation = connectionGeneration.incrementAndGet();
         var builder = httpClient.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(10));
-        if (getOrigin() != null) builder.header("Origin", getOrigin());
+        if (origin != null && !origin.isBlank()) builder.header("Origin", origin);
 
         log.info("[{}] Connecting to {}", getSource(), target);
-        builder.buildAsync(URI.create(target), new FeedListener()).whenComplete((ws, ex) -> {
-            if (ex != null) {
+        builder.buildAsync(URI.create(target), new FeedListener(target, generation)).whenComplete((ws, ex) -> {
+            if (ex != null && connectionGeneration.get() == generation) {
                 connecting.set(false);
                 log.error("[{}] Failed to connect to {}: {}", getSource(), target, ex.toString());
+                onConnectionFailure(target, ex);
             }
         });
     }
 
     public void disconnect() {
+        connectionGeneration.incrementAndGet();
         WebSocket old = webSocket;
         webSocket = null;               // events from the old socket are ignored from now on
         connected.set(false);
@@ -140,9 +154,20 @@ public abstract class TimingWebSocketClient {
 
     private class FeedListener implements WebSocket.Listener {
         private final StringBuilder buffer = new StringBuilder();
+        private final String target;
+        private final long generation;
+
+        private FeedListener(String target, long generation) {
+            this.target = target;
+            this.generation = generation;
+        }
 
         @Override
         public void onOpen(WebSocket ws) {
+            if (connectionGeneration.get() != generation) {
+                ws.sendClose(WebSocket.NORMAL_CLOSURE, "superseded");
+                return;
+            }
             webSocket = ws;
             connected.set(true);
             connecting.set(false);
@@ -178,6 +203,7 @@ public abstract class TimingWebSocketClient {
                 cancelKeepAlive();
                 closeRecorder();
                 log.warn("[{}] WebSocket closed: {} {}", getSource(), statusCode, reason);
+                onConnectionFailure(target, new IOException("WebSocket closed: " + statusCode + " " + reason));
             }
             return null;
         }
@@ -190,6 +216,7 @@ public abstract class TimingWebSocketClient {
                 connecting.set(false);
                 cancelKeepAlive();
                 closeRecorder();
+                onConnectionFailure(target, error);
             }
             log.error("[{}] WebSocket error: {}", getSource(), error.toString());
         }
@@ -223,6 +250,10 @@ public abstract class TimingWebSocketClient {
     // ── Frame handling ───────────────────────────────────────────────────────
 
     private void handleFrame(String message, boolean record) {
+        handleFrame(message, record, false);
+    }
+
+    private void handleFrame(String message, boolean record, boolean historicalReplay) {
         if (record) record(message);
         try {
             FeedResult result = parseMessage(message);
@@ -236,13 +267,23 @@ public abstract class TimingWebSocketClient {
                 if (!session.getKartNumber().equals(lap.getKartNumber())
                         && getSource() != Lap.TimingSource.APEX_TIMING
                         && getSource() != Lap.TimingSource.HAMMER_TIMING) continue;
-                if (lapRepository.existsBySessionIdAndKartNumberAndLapNumber(
-                        session.getId(), lap.getKartNumber(), lap.getLapNumber())) continue;
-
-                lap.setSessionId(session.getId());
-                lap.setTimestamp(Instant.now());
-                lap.setSource(getSource());
-                Lap saved = lapRepository.save(lap);
+                Optional<Lap> existing = lapRepository.findBySessionIdAndKartNumberAndLapNumber(
+                        session.getId(), lap.getKartNumber(), lap.getLapNumber());
+                Lap saved;
+                if (existing.isPresent()) {
+                    Lap stored = existing.get();
+                    if (!historicalReplay || stored.getSource() != getSource()) continue;
+                    if (Objects.equals(stored.getLapTimeMs(), lap.getLapTimeMs())
+                            && Objects.equals(stored.getCategoryColor(), lap.getCategoryColor())) continue;
+                    stored.setLapTimeMs(lap.getLapTimeMs());
+                    stored.setCategoryColor(lap.getCategoryColor());
+                    saved = lapRepository.save(stored);
+                } else {
+                    lap.setSessionId(session.getId());
+                    lap.setTimestamp(Instant.now());
+                    lap.setSource(getSource());
+                    saved = lapRepository.save(lap);
+                }
 
                 log.info("[{}] Lap saved: kart={} lap={} time={}",
                         getSource(), saved.getKartNumber(), saved.getLapNumber(), saved.getFormattedLapTime());
@@ -253,28 +294,47 @@ public abstract class TimingWebSocketClient {
                 }
             }
 
-            for (PitSignal signal : result.pit()) {
-                applyPitSignal(session, signal);
+            if (!historicalReplay) {
+                for (PitSignal signal : result.pit()) {
+                    applyPitSignal(session, signal);
+                }
             }
         } catch (Exception e) {
             log.error("[{}] Error processing frame: {}", getSource(), abbreviate(message), e);
         }
     }
 
+    protected final void processFrame(String message) {
+        handleFrame(message, true);
+    }
+
+    protected final void processHistoricalFrame(String message) {
+        handleFrame(message, true, true);
+    }
+
+    protected final void startAlternativeFeed() {
+        onConnected();
+        openRecorder();
+    }
+
+    protected final void stopAlternativeFeed() {
+        closeRecorder();
+    }
+
     /**
-     * Opens or closes a pit stop for our kart. Idempotent: an "entering" signal while a stop is already open,
+     * Opens or closes a pit stop for a kart. Idempotent: an "entering" signal while a stop is already open,
      * or a "leaving" signal while none is open, is ignored. That makes repeated frames and reconnects harmless.
      */
     private void applyPitSignal(RaceSession session, PitSignal signal) {
-        if (!session.getKartNumber().equals(signal.kartNumber())) return;
+        if (signal.kartNumber() == null || signal.kartNumber().isBlank()) return;
 
-        boolean stopOpen = pitStopService.getOpenPitStop(session.getId(), session.getKartNumber()).isPresent();
+        boolean stopOpen = pitStopService.getOpenPitStop(session.getId(), signal.kartNumber()).isPresent();
         try {
             if (signal.entering() && !stopOpen) {
-                pitStopService.enterBox(session, "Detected from live timing");
+                pitStopService.enterBox(session, signal.kartNumber(), "Detected from live timing");
                 log.info("[{}] Kart {} entered the pit", getSource(), signal.kartNumber());
             } else if (!signal.entering() && stopOpen) {
-                pitStopService.exitBox(session, null);
+                pitStopService.exitBox(session, signal.kartNumber(), null);
                 log.info("[{}] Kart {} left the pit", getSource(), signal.kartNumber());
             }
         } catch (IllegalStateException e) {

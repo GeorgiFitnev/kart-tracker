@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,6 +30,7 @@ public final class ApexUrlResolver {
 
     private static final Pattern FULL_URL   = Pattern.compile("(?i)wss?://([A-Za-z0-9.-]+):(\\d{2,5})");
     private static final Pattern HOST_PORT  = Pattern.compile("(?i)(live-data\\.apex-timing\\.com)\\D{0,4}(\\d{4,5})");
+    private static final Pattern CONFIG_PORT_VAR = Pattern.compile("(?i)\\bconfigPort[\"']?\\s*[:=]\\s*[\"']?(\\d{4,5})\\b");
     private static final Pattern PORT_VAR   = Pattern.compile("(?i)\\bport\\w*[\"']?\\s*[:=]\\s*[\"']?(\\d{4,5})\\b");
     private static final Pattern SCRIPT_SRC = Pattern.compile("(?i)<script[^>]+src=[\"']([^\"']+)[\"']");
 
@@ -45,6 +47,21 @@ public final class ApexUrlResolver {
             throw new IllegalArgumentException("That link is not a valid URL");
         }
         return fromPage(page);
+    }
+
+    static Optional<String> pageOrigin(String input) {
+        if (input == null || input.isBlank()) return Optional.empty();
+        URI page = URI.create(input.trim());
+        String scheme = page.getScheme();
+        String host = page.getHost();
+        if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                || !isApexHost(host)) {
+            return Optional.empty();
+        }
+
+        String origin = scheme.toLowerCase(Locale.ROOT) + "://" + host.toLowerCase(Locale.ROOT);
+        if (page.getPort() >= 0) origin += ":" + page.getPort();
+        return Optional.of(origin);
     }
 
     /** Returns the ws(s) URL for direct input, or null if the input is a page link that must be downloaded. */
@@ -68,6 +85,13 @@ public final class ApexUrlResolver {
         m = HOST_PORT.matcher(text);
         if (m.find()) return Optional.of("wss://" + m.group(1) + ":" + m.group(2) + "/");
 
+        m = CONFIG_PORT_VAR.matcher(text);
+        if (m.find()) {
+            // Apex configPort is the AJAX port; its secure WebSocket uses the port three higher.
+            int websocketPort = Integer.parseInt(m.group(1)) + 3;
+            return Optional.of("wss://" + DEFAULT_HOST + ":" + websocketPort + "/");
+        }
+
         m = PORT_VAR.matcher(text);
         if (m.find()) return Optional.of("wss://" + DEFAULT_HOST + ":" + m.group(1) + "/");
 
@@ -83,7 +107,8 @@ public final class ApexUrlResolver {
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
         try {
-            String html = fetch(client, page);
+            FetchedPage fetchedPage = fetch(client, page);
+            String html = fetchedPage.body();
             Optional<String> found = extractWsUrl(html);
             if (found.isPresent()) return found.get();
 
@@ -92,14 +117,14 @@ public final class ApexUrlResolver {
             while (m.find() && fetched < MAX_SCRIPTS) {
                 URI script;
                 try {
-                    script = page.resolve(m.group(1));
+                    script = fetchedPage.uri().resolve(m.group(1));
                 } catch (IllegalArgumentException e) {
                     continue;
                 }
                 if (!isApexHost(script.getHost())) continue;
                 fetched++;
                 try {
-                    found = extractWsUrl(fetch(client, script));
+                    found = extractWsUrl(fetch(client, script).body());
                 } catch (IOException e) {
                     continue;
                 }
@@ -116,7 +141,7 @@ public final class ApexUrlResolver {
                 + "(DevTools → Network → WS shows wss://live-data.apex-timing.com:PORT/).");
     }
 
-    private static String fetch(HttpClient client, URI uri) throws IOException, InterruptedException {
+    private static FetchedPage fetch(HttpClient client, URI uri) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(uri)
                 .timeout(Duration.ofSeconds(10))
                 .header("User-Agent", "Mozilla/5.0 (compatible; KartTracker)")
@@ -125,10 +150,12 @@ public final class ApexUrlResolver {
         HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() / 100 != 2) throw new IOException("HTTP " + response.statusCode() + " for " + uri);
         String body = response.body();
-        return body.length() > MAX_BYTES ? body.substring(0, MAX_BYTES) : body;
+        return new FetchedPage(response.uri(), body.length() > MAX_BYTES ? body.substring(0, MAX_BYTES) : body);
     }
 
     private static boolean isApexHost(String host) {
         return host != null && (host.equalsIgnoreCase("apex-timing.com") || host.toLowerCase().endsWith(".apex-timing.com"));
     }
+
+    private record FetchedPage(URI uri, String body) { }
 }

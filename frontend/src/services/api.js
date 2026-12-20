@@ -41,7 +41,8 @@ export const PitAPI = {
   exit:         (body)              => request('/pit/exit',  { method: 'POST', body: JSON.stringify(body) }),
   assignLane:   (sessionId, stopId, laneName) =>
     request(`/pit/${sessionId}/stops/${stopId}/lane`, { method: 'PUT', body: JSON.stringify({ laneName }) }),
-  getStops:     (sessionId, kart)   => request(`/pit/${sessionId}/stops?kartNumber=${kart}`),
+  getStops:     (sessionId, kart)   =>
+    request(`/pit/${sessionId}/stops${kart ? `?kartNumber=${kart}` : ''}`),
   getWindows:   (sessionId, kart)   => request(`/pit/${sessionId}/windows?kartNumber=${kart}`),
   getOpen:      (sessionId, kart)   => request(`/pit/open?sessionId=${sessionId}&kartNumber=${kart}`),
 }

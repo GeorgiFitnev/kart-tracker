@@ -12,7 +12,7 @@ import { LapComparison } from '../components/LapComparison'
 
 export function Dashboard() {
   const {
-    session, laps, pitStops, pitWindows, openPitStop,
+    session, laps, pitStops, allPitStops, pitWindows, openPitStop,
     loading, error,
     avgLapMs, bestLapMs,
     startSession, finishSession, enterBox, exitBox, reload,
@@ -84,8 +84,8 @@ export function Dashboard() {
               onClick={() => setTab('lanes')}
             >
               Lane Performance
-              {pitStops.some(stop => !stop.laneName) && (
-                <span className={styles.badge}>{pitStops.filter(stop => !stop.laneName).length}</span>
+              {allPitStops.some(stop => !stop.laneName) && (
+                <span className={styles.badge}>{allPitStops.filter(stop => !stop.laneName).length}</span>
               )}
             </button>
             <button
@@ -122,7 +122,7 @@ export function Dashboard() {
             {tab === 'lanes' && (
               <LanePerformance
                 lanes={laneNames}
-                pitStops={pitStops}
+                pitStops={allPitStops}
                 openPitStop={openPitStop}
                 onAssign={assignLane}
               />
