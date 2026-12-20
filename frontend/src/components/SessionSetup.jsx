@@ -44,8 +44,10 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
     <div className={styles.wrap}>
       <div className={styles.card}>
         <div className={styles.logo}>
-          <span className={styles.flag}>⬛🟧⬛🟧</span>
-          <h1>KART<span>TRACKER</span></h1>
+          <div className={styles.brand}>
+            <img className={styles.mark} src="/karttracker-mark.svg" alt="" />
+            <h1>KART <span>TRACKER</span></h1>
+          </div>
           <p>Endurance race management</p>
         </div>
 
