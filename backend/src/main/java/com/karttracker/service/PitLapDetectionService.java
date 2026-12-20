@@ -1,0 +1,89 @@
+package com.karttracker.service;
+
+import com.karttracker.model.Lap;
+import com.karttracker.repository.LapRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PitLapDetectionService {
+
+    private static final int NEIGHBORS_PER_SIDE = 3;
+    private static final int MAX_NEIGHBOR_DISTANCE = 6;
+    private static final int MIN_REFERENCE_LAPS = 4;
+    private static final long MIN_SHORT_LAP_GAP_MS = 10_000;
+
+    private final LapRepository lapRepository;
+    private final SseEmitterService sseEmitterService;
+
+    @Transactional
+    public void detectPitLaps(String sessionId, String kartNumber) {
+        List<Lap> laps = lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber);
+        for (int index = 0; index < laps.size(); index++) {
+            Lap lap = laps.get(index);
+            if (lap.isPitLapManuallySet() || (lap.isPitLap() && !lap.isPitLapAutoDetected())) {
+                continue;
+            }
+
+            List<Long> referenceTimes = surroundingLapTimes(laps, index);
+            if (referenceTimes.size() < MIN_REFERENCE_LAPS) {
+                continue;
+            }
+
+            long baselineMs = median(referenceTimes);
+            boolean detected = baselineMs - lap.getLapTimeMs() >= MIN_SHORT_LAP_GAP_MS
+                    && lap.getLapTimeMs() * 10 <= baselineMs * 9;
+            if (detected == lap.isPitLap() && detected == lap.isPitLapAutoDetected()) {
+                continue;
+            }
+
+            lap.setPitLap(detected);
+            lap.setPitLapAutoDetected(detected);
+            Lap saved = lapRepository.save(lap);
+            sseEmitterService.broadcastLap(sessionId, saved);
+            log.debug("Pit-lap heuristic {} lap {} for transponder {}",
+                    detected ? "flagged" : "cleared", lap.getLapNumber(), kartNumber);
+        }
+    }
+
+    private static List<Long> surroundingLapTimes(List<Lap> laps, int index) {
+        List<Long> times = new ArrayList<>(NEIGHBORS_PER_SIDE * 2);
+        collectSide(laps, index, -1, times);
+        collectSide(laps, index, 1, times);
+        return times;
+    }
+
+    private static void collectSide(List<Lap> laps, int index, int direction, List<Long> times) {
+        int collected = 0;
+        for (int distance = 1; distance <= MAX_NEIGHBOR_DISTANCE && collected < NEIGHBORS_PER_SIDE; distance++) {
+            int neighborIndex = index + direction * distance;
+            if (neighborIndex < 0 || neighborIndex >= laps.size()) {
+                continue;
+            }
+            Lap neighbor = laps.get(neighborIndex);
+            if (neighbor.isPitLap()) {
+                continue;
+            }
+            times.add(neighbor.getLapTimeMs());
+            collected++;
+        }
+    }
+
+    private static long median(List<Long> values) {
+        List<Long> sorted = values.stream().sorted().toList();
+        int middle = sorted.size() / 2;
+        if (sorted.size() % 2 == 1) {
+            return sorted.get(middle);
+        }
+        long lower = sorted.get(middle - 1);
+        long upper = sorted.get(middle);
+        return lower + (upper - lower) / 2;
+    }
+}

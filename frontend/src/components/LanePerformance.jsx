@@ -2,16 +2,35 @@ import { useState } from 'react'
 import styles from './LanePerformance.module.css'
 import { formatMs } from '../utils/format'
 
-export function LanePerformance({ lanes, pitStops, openPitStop, onAssign }) {
-  const [selectedLanes, setSelectedLanes] = useState({})
+const LANE_BUTTON_STYLES = {
+  blue: styles.laneBlue,
+  green: styles.laneGreen,
+  red: styles.laneRed,
+}
+
+export function LanePerformance({
+  lanes,
+  pitStops,
+  laneKarts,
+  kartPerformance,
+  openPitStop,
+  onAssign,
+  onAddKart,
+  onRemoveKart,
+}) {
   const [savingStopId, setSavingStopId] = useState(null)
+  const [savingLane, setSavingLane] = useState(null)
+  const [removingKartId, setRemovingKartId] = useState(null)
   const [error, setError] = useState('')
 
   const laneNames = [...new Set([
     ...lanes,
     ...pitStops.map(stop => stop.laneName).filter(Boolean),
+    ...laneKarts.map(kart => kart.laneName).filter(Boolean),
   ])]
-  const unassignedStops = pitStops.filter(stop => !stop.laneName)
+  const waitingStops = pitStops.filter(stop =>
+    stop.exitTime == null && !stop.assignedLaneKartId && !stop.assignedPhysicalKartNumber)
+  const performanceByKart = new Map(kartPerformance.map(performance => [performance.laneKartId, performance]))
 
   async function assign(stop, laneName) {
     setSavingStopId(stop.id)
@@ -25,54 +44,96 @@ export function LanePerformance({ lanes, pitStops, openPitStop, onAssign }) {
     }
   }
 
+  async function addKart(laneName) {
+    setSavingLane(laneName)
+    setError('')
+    try {
+      await onAddKart(laneName)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setSavingLane(null)
+    }
+  }
+
+  async function removeKart(kart) {
+    setRemovingKartId(kart.id)
+    setError('')
+    try {
+      await onRemoveKart(kart.id)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setRemovingKartId(null)
+    }
+  }
+
   return (
     <div className={styles.wrap}>
       <section className={styles.section}>
         <div className={styles.heading}>
           <div>
             <div className={styles.eyebrow}>Pit crew</div>
-            <h2>Stint lane assignment</h2>
+            <h2>Assign the next kart</h2>
           </div>
-          <span className={styles.count}>{unassignedStops.length} awaiting assignment</span>
+          <span className={styles.count}>{waitingStops.length} transponder{waitingStops.length === 1 ? '' : 's'} waiting</span>
         </div>
+        <p className={styles.queueHelp}>
+          Add untracked karts to each lane below. On pit-in, a kart returns to its lane’s FIFO queue under the
+          team name and transponder number that last drove it. Assigning a lane gives the waiting transponder
+          the first available kart.
+          Tracking starts with that first assigned kart.
+        </p>
 
-        {unassignedStops.length === 0 ? (
+        {waitingStops.length === 0 ? (
           <p className={styles.empty}>
-            {openPitStop?.laneName
-              ? `This pit stop is assigned to ${openPitStop.laneName}.`
-              : 'No pit stops are waiting for a lane assignment.'}
+            {openPitStop?.assignedLaneKartId || openPitStop?.assignedPhysicalKartNumber
+              ? `Transponder #${openPitStop.kartNumber} is assigned to ${openPitStop.assignedLaneKartTeamName
+                ? `${openPitStop.assignedLaneKartTeamName} (#${openPitStop.assignedLaneKartTransponderNumber})`
+                : openPitStop.assignedLaneKartTransponderNumber
+                  ? `the kart last driven by transponder #${openPitStop.assignedLaneKartTransponderNumber}`
+                  : 'a kart in the lane queue'}.`
+              : 'No transponders are waiting for a kart.'}
           </p>
         ) : (
           <div className={styles.assignmentList}>
-            {unassignedStops.map((stop, index) => {
-              const isCurrent = stop.id === openPitStop?.id
-              const isOpen = stop.exitTime == null
-              const selected = selectedLanes[stop.id] || lanes[0] || ''
-              return (
-                <div key={stop.id} className={`${styles.assignment} ${isCurrent ? styles.current : ''}`}>
-                  <div>
-                    <strong>{`Kart #${stop.kartNumber}${isOpen ? ' is in the box' : ` · pit stop ${index + 1}`}`}</strong>
-                    <span>Stint ended on lap {stop.entryLapNumber}</span>
-                  </div>
-                  <div className={styles.assignControls}>
-                    <select
-                      aria-label={`Lane for pit stop at lap ${stop.entryLapNumber}`}
-                      value={selected}
-                      onChange={event => setSelectedLanes(prev => ({ ...prev, [stop.id]: event.target.value }))}
-                    >
-                      {lanes.map(lane => <option key={lane} value={lane}>{lane}</option>)}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => assign(stop, selected)}
-                      disabled={!selected || savingStopId === stop.id}
-                    >
-                      {savingStopId === stop.id ? 'Saving…' : 'Assign lane'}
-                    </button>
-                  </div>
+            {waitingStops.map(stop => (
+              <div key={stop.id} className={`${styles.assignment} ${stop.id === openPitStop?.id ? styles.current : ''}`}>
+                <div>
+                  <strong>{`Transponder #${stop.kartNumber} is in the box`}</strong>
+                  <span>
+                    {stop.completedLaneKartId || stop.completedPhysicalKartNumber
+                      ? stop.completedKartTeamName
+                        ? `Returned a kart last driven by ${stop.completedKartTeamName} (#${stop.completedKartTransponderNumber})`
+                        : stop.completedKartTransponderNumber
+                          ? `Returned a kart last driven by transponder #${stop.completedKartTransponderNumber}`
+                          : 'Returned the previously assigned kart'
+                      : 'Initial swap: tracking starts when a lane kart is assigned'}
+                  </span>
                 </div>
-              )
-            })}
+                <div className={styles.assignControls}>
+                  {lanes.map(lane => {
+                    const nextKart = laneKarts.find(kart =>
+                      kart.available && kart.laneName.toLowerCase() === lane.toLowerCase())
+                    return (
+                      <button
+                        key={lane}
+                        type="button"
+                        className={`${styles.laneAssignButton} ${LANE_BUTTON_STYLES[lane.trim().toLowerCase()] ?? styles.laneDefault}`}
+                        onClick={() => assign(stop, lane)}
+                        disabled={savingStopId === stop.id || !nextKart}
+                      >
+                        {savingStopId === stop.id
+                          ? 'Assigning…'
+                          : nextKart
+                            ? `Assign #${nextKart.kartNumber} from ${lane}`
+                            : `Assign from ${lane} (empty)`}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         )}
         {error && <div className={styles.error}>{error}</div>}
@@ -81,44 +142,83 @@ export function LanePerformance({ lanes, pitStops, openPitStop, onAssign }) {
       <section className={styles.section}>
         <div className={styles.heading}>
           <div>
-            <div className={styles.eyebrow}>Completed stints</div>
-            <h2>Lane performance</h2>
+            <div className={styles.eyebrow}>First-in, first-out</div>
+            <h2>Available karts and performance</h2>
           </div>
         </div>
         <div className={styles.laneGrid}>
           {laneNames.map(lane => {
-            const assignedStints = pitStops.filter(stop =>
-              stop.laneName?.toLowerCase() === lane.toLowerCase()
-              && stop.stintAvgLapMs != null
-              && stop.stintLapCount != null
-            )
-            const averageLapMs = assignedStints.length
-              ? Math.round(assignedStints.reduce((sum, stop) => sum + stop.stintAvgLapMs, 0) / assignedStints.length)
-              : null
-            const averageLapCount = assignedStints.length
-              ? (assignedStints.reduce((sum, stop) => sum + stop.stintLapCount, 0) / assignedStints.length).toFixed(1)
-              : null
-
+            const queue = laneKarts.filter(kart =>
+              kart.available && kart.laneName.toLowerCase() === lane.toLowerCase())
+            const assignedInBox = laneKarts.filter(kart =>
+              !kart.available && kart.inBox && kart.laneName.toLowerCase() === lane.toLowerCase())
             return (
               <article key={lane} className={styles.laneCard}>
-                <div className={styles.laneTitle}>{lane}</div>
-                {assignedStints.length ? (
-                  <>
-                    <div className={styles.metric}>
-                      <span>Avg lap time</span>
-                      <strong>{formatMs(averageLapMs)}</strong>
-                    </div>
-                    <div className={styles.metric}>
-                      <span>Avg laps / stint</span>
-                      <strong>{averageLapCount}</strong>
-                    </div>
-                    <div className={styles.sampleCount}>
-                      Based on {assignedStints.length} completed {assignedStints.length === 1 ? 'stint' : 'stints'}
-                    </div>
-                  </>
+                <div className={styles.laneTitle}>{lane} line</div>
+                {queue.length ? (
+                  <ol className={styles.queue}>
+                    {queue.map((kart, index) => {
+                      const performance = performanceByKart.get(kart.id)
+                      const lastDriver = kart.lastTeamName && kart.lastTransponderNumber
+                        ? `${kart.lastTeamName} (#${kart.lastTransponderNumber})`
+                        : kart.lastTransponderNumber
+                          ? `transponder #${kart.lastTransponderNumber}`
+                          : kart.lastTeamName || null
+                      return (
+                        <li key={kart.id} className={styles.queueItem}>
+                          <span className={styles.queuePosition}>{index + 1}</span>
+                          <div className={styles.queueKartDetails}>
+                            <div className={styles.queueKartHeader}>
+                              <strong>
+                                {lastDriver ? `Last driven by ${lastDriver}` : 'No previous driver recorded'}
+                              </strong>
+                              <span className={styles.queueStatus}>{index === 0 ? 'NEXT' : 'WAITING'}</span>
+                            </div>
+                            {performance ? (
+                              <div className={styles.queueMetrics}>
+                                <span>Avg lap {formatMs(performance.averageLapTimeMs)}</span>
+                                <span>{performance.averageLapsPerStint.toFixed(1)} laps/stint</span>
+                                <small>Latest session · {performance.stintCount} stints</small>
+                              </div>
+                            ) : (
+                              <small className={styles.noHistory}>No completed stint history yet</small>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className={styles.queueRemove}
+                            onClick={() => removeKart(kart)}
+                            disabled={removingKartId === kart.id}
+                            aria-label={`Remove kart last driven by ${lastDriver || 'an unknown driver'} from ${lane} queue`}
+                          >
+                            {removingKartId === kart.id ? '…' : '×'}
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ol>
                 ) : (
-                  <p className={styles.noData}>No assigned stint data yet</p>
+                  <p className={styles.noData}>No karts waiting in this line</p>
                 )}
+                {assignedInBox.length > 0 && (
+                  <div className={styles.assignedList}>
+                    <div className={styles.assignedTitle}>Assigned · waiting for pit exit</div>
+                    {assignedInBox.map(kart => (
+                      <div key={kart.id} className={styles.assignedKart}>
+                        {kart.lastTeamName && kart.lastTransponderNumber
+                          ? `${kart.lastTeamName} (#${kart.lastTransponderNumber})`
+                          : kart.lastTransponderNumber
+                            ? `Transponder #${kart.lastTransponderNumber}`
+                            : 'Kart without previous driver data'}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className={styles.kartQueueForm}>
+                  <button type="button" onClick={() => addKart(lane)} disabled={savingLane === lane}>
+                    {savingLane === lane ? 'Adding…' : 'Add untracked kart'}
+                  </button>
+                </div>
               </article>
             )
           })}

@@ -17,6 +17,7 @@ export function useSSE(sessionId, handlers) {
       onCompetitorLap: (data) => handlersRef.current.onCompetitorLap?.(data),
       onPitEntry: (data) => handlersRef.current.onPitEntry?.(data),
       onPitExit:  (data) => handlersRef.current.onPitExit?.(data),
+      onPitCount: (data) => handlersRef.current.onPitCount?.(data),
       onError:    (err)  => handlersRef.current.onError?.(err),
     })
 

@@ -7,7 +7,7 @@
 
 .header {
   display: grid;
-  grid-template-columns: 3rem 1fr 5rem 3.5rem;
+  grid-template-columns: 3rem 1fr 5rem 3.5rem 4.2rem;
   gap: 0.5rem;
   padding: 0.4rem 0.75rem;
   font-size: 0.7rem;
@@ -25,7 +25,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 3rem 1fr 5rem 3.5rem;
+  grid-template-columns: 3rem 1fr 5rem 3.5rem 4.2rem;
   gap: 0.5rem;
   padding: 0.45rem 0.75rem;
   align-items: center;
@@ -91,6 +91,33 @@
   letter-spacing: 0.06em;
   color: var(--text-muted);
   text-align: center;
+}
+
+.pitToggle {
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 2px 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.6rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pitToggle:hover:not(:disabled) {
+  border-color: var(--red);
+  color: var(--text-primary);
+}
+
+.pitToggle.pitToggleActive {
+  border-color: var(--red);
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--red);
+}
+
+.pitToggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .empty {

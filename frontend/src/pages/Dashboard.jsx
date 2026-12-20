@@ -12,15 +12,19 @@ import { LapComparison } from '../components/LapComparison'
 
 export function Dashboard() {
   const {
-    session, laps, pitStops, allPitStops, pitWindows, openPitStop,
+    session, laps, pitStops, allPitStops, pitWindows, openPitStop, kartPerformance, laneKarts,
     loading, error,
     avgLapMs, bestLapMs,
     startSession, finishSession, enterBox, exitBox, reload,
-    assignLane, laneNames, saveLaneNames,
+    assignLane, laneNames, saveLaneNames, addLaneKart, removeLaneKart, setLapPitFlag,
     lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
   } = useRaceData()
 
   const [tab, setTab] = useState('live')
+  const pitStopCount = Math.max(session?.reportedPitStopCount ?? 0, pitStops.length)
+  const waitingTransponders = allPitStops.filter(
+    stop => stop.exitTime == null && !stop.assignedLaneKartId && !stop.assignedPhysicalKartNumber
+  )
 
   useEffect(() => {
     if (openPitStop && !openPitStop.laneName) setTab('lanes')
@@ -75,8 +79,8 @@ export function Dashboard() {
               onClick={() => setTab('analysis')}
             >
               Pit Analysis
-              {pitStops.length > 0 && (
-                <span className={styles.badge}>{pitStops.length}</span>
+              {pitStopCount > 0 && (
+                <span className={styles.badge}>{pitStopCount}</span>
               )}
             </button>
             <button
@@ -84,8 +88,8 @@ export function Dashboard() {
               onClick={() => setTab('lanes')}
             >
               Lane Performance
-              {allPitStops.some(stop => !stop.laneName) && (
-                <span className={styles.badge}>{allPitStops.filter(stop => !stop.laneName).length}</span>
+              {waitingTransponders.length > 0 && (
+                <span className={styles.badge}>{waitingTransponders.length}</span>
               )}
             </button>
             <button
@@ -93,12 +97,6 @@ export function Dashboard() {
               onClick={() => setTab('settings')}
             >
               Lane Settings
-            </button>
-            <button
-              className={`${styles.tab} ${tab === 'comparison' ? styles.activeTab : ''}`}
-              onClick={() => setTab('comparison')}
-            >
-              Pace Comparison
             </button>
           </div>
 
@@ -108,6 +106,7 @@ export function Dashboard() {
                 laps={laps}
                 bestLapMs={bestLapMs}
                 avgLapMs={avgLapMs}
+                onPitLapChange={setLapPitFlag}
               />
             )}
             {tab === 'analysis' && (
@@ -116,6 +115,8 @@ export function Dashboard() {
                   windows={pitWindows}
                   pitStops={pitStops}
                   laps={laps}
+                  avgLapMs={avgLapMs}
+                  reportedPitStopCount={pitStopCount}
                 />
               </div>
             )}
@@ -123,21 +124,16 @@ export function Dashboard() {
               <LanePerformance
                 lanes={laneNames}
                 pitStops={allPitStops}
+                laneKarts={laneKarts}
+                kartPerformance={kartPerformance}
                 openPitStop={openPitStop}
                 onAssign={assignLane}
+                onAddKart={addLaneKart}
+                onRemoveKart={removeLaneKart}
               />
             )}
             {tab === 'settings' && (
               <LaneSettings laneNames={laneNames} onSave={saveLaneNames} />
-            )}
-            {tab === 'comparison' && (
-              <LapComparison
-                comparison={lapComparison}
-                topCount={comparisonTopCount}
-                onTopCountChange={setComparisonTopCount}
-                loading={comparisonLoading}
-                timingSource={session.timingSource}
-              />
             )}
           </div>
         </div>
@@ -161,7 +157,7 @@ export function Dashboard() {
               <span className={styles.infoVal}>{session.name}</span>
             </div>
             <div className={styles.infoRow}>
-              <span className={styles.infoLabel}>Kart</span>
+              <span className={styles.infoLabel}>Transponder</span>
               <span className={styles.infoVal}>#{session.kartNumber}</span>
             </div>
             {session.timingUrl && (
@@ -174,7 +170,7 @@ export function Dashboard() {
             )}
             <div className={styles.infoRow}>
               <span className={styles.infoLabel}>Total pit stops</span>
-              <span className={styles.infoVal}>{pitStops.length}</span>
+              <span className={styles.infoVal}>{pitStopCount}</span>
             </div>
           </div>
 
@@ -190,6 +186,14 @@ export function Dashboard() {
               <button className={styles.finishBtn} onClick={reload}>New Session</button>
             </>
           )}
+
+          <LapComparison
+            comparison={lapComparison}
+            topCount={comparisonTopCount}
+            onTopCountChange={setComparisonTopCount}
+            loading={comparisonLoading}
+            timingSource={session.timingSource}
+          />
 
           {error && <div className={styles.error}>{error}</div>}
         </div>

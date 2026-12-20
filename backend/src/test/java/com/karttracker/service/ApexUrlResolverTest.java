@@ -2,6 +2,8 @@ package com.karttracker.service;
 
 import org.junit.jupiter.api.Test;
 
+import java.net.URI;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,6 +32,18 @@ class ApexUrlResolverTest {
     @Test
     void pageLinkNeedsDownloading() {
         assertTrue(ApexUrlResolver.normalize("https://www.apex-timing.com/live-timing/lemans-karting2/index.html") == null);
+    }
+
+    @Test
+    void derivesTrackConfigScriptFromPageLink() {
+        assertEquals(
+                URI.create("https://www.apex-timing.com/live-timing/kartingmuret/javascript/config.js"),
+                ApexUrlResolver.configScriptUri(URI.create(
+                        "https://www.apex-timing.com/live-timing/kartingmuret/?session=live")));
+        assertEquals(
+                URI.create("https://www.apex-timing.com/live-timing/kartingmuret/javascript/config.js"),
+                ApexUrlResolver.configScriptUri(URI.create(
+                        "https://www.apex-timing.com/live-timing/kartingmuret")));
     }
 
     @Test

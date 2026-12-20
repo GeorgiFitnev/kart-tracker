@@ -129,6 +129,26 @@ class ApexFrameParserTest {
         assertTrue(p.teamNameForKart("999").isEmpty());
     }
 
+    @Test
+    void resolvesSelectedKartToItsStatisticsRowAndCategoryColor() {
+        ApexFrameParser p = initialised();
+
+        assertEquals(new ApexFrameParser.KartInfo("95480", "no8"), p.kartInfoFor("24").orElseThrow());
+        assertTrue(p.kartInfoFor("999").isEmpty());
+    }
+
+    @Test
+    void historicalProgressSeedsLiveLapNumberWhenGridCounterIsBehind() {
+        ApexFrameParser p = initialised();
+        p.seedLapProgressForKart("24", 22, 70_000L);
+
+        assertTrue(p.parse("r95480|*|70000|").isEmpty());
+        List<ApexFrameParser.ParsedLap> laps = p.parse("r95480|*|71000|");
+
+        assertEquals(1, laps.size());
+        assertEquals(23, laps.get(0).lapNumber());
+    }
+
     // ── pit detection ────────────────────────────────────────────────────────
 
     private static boolean hasEvent(List<ApexFrameParser.PitEvent> events, String kart, boolean entering) {
@@ -138,11 +158,25 @@ class ApexFrameParserTest {
     @Test
     void gridReportsPitStateOfEveryKartOnce() {
         ApexFrameParser p = new ApexFrameParser();
-        List<ApexFrameParser.PitEvent> events = p.parseFrame(INIT).pitEvents();
+        ApexFrameParser.Result result = p.parseFrame(INIT);
+        List<ApexFrameParser.PitEvent> events = result.pitEvents();
         assertEquals(3, events.size());
         assertTrue(hasEvent(events, "32", true));    // in the pit: status class si and time class to
         assertTrue(hasEvent(events, "24", false));
         assertTrue(hasEvent(events, "19", false));
+        assertTrue(result.pitStopCounts().contains(new ApexFrameParser.PitStopCount("32", 1)));
+        assertTrue(result.pitStopCounts().contains(new ApexFrameParser.PitStopCount("19", 2)));
+    }
+
+    @Test
+    void pitStopCountUpdatesAreReportedOnlyWhenTheCountChanges() {
+        ApexFrameParser p = initialised();
+
+        assertEquals(List.of(new ApexFrameParser.PitStopCount("24", 3)),
+                p.parseFrame("r95480c11|in|3").pitStopCounts());
+        assertTrue(p.parseFrame("r95480c11|in|3").pitStopCounts().isEmpty());
+        assertEquals(List.of(new ApexFrameParser.PitStopCount("24", 4)),
+                p.parseFrame("r95480c11|in|4").pitStopCounts());
     }
 
     @Test

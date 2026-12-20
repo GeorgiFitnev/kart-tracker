@@ -30,6 +30,11 @@ export const TimingAPI = {
     request(`/timing/${sessionId}/laps${kartNumber ? `?kartNumber=${kartNumber}` : ''}`),
   getLapComparison: (sessionId, top) =>
     request(`/timing/${sessionId}/comparison?top=${top}`),
+  setLapPitFlag: (sessionId, lapId, pitLap) =>
+    request(`/timing/${sessionId}/laps/${lapId}/pit`, {
+      method: 'PUT',
+      body: JSON.stringify({ pitLap }),
+    }),
   addManualLap: (body)     => request('/timing/manual-lap', { method: 'POST', body: JSON.stringify(body) }),
   getStatus:    ()         => request('/timing/status'),
 }
@@ -43,6 +48,7 @@ export const PitAPI = {
     request(`/pit/${sessionId}/stops/${stopId}/lane`, { method: 'PUT', body: JSON.stringify({ laneName }) }),
   getStops:     (sessionId, kart)   =>
     request(`/pit/${sessionId}/stops${kart ? `?kartNumber=${kart}` : ''}`),
+  getLatestKartPerformance: ()     => request('/pit/performance/latest'),
   getWindows:   (sessionId, kart)   => request(`/pit/${sessionId}/windows?kartNumber=${kart}`),
   getOpen:      (sessionId, kart)   => request(`/pit/open?sessionId=${sessionId}&kartNumber=${kart}`),
 }
@@ -52,6 +58,9 @@ export const PitAPI = {
 export const LaneAPI = {
   get:  () => request('/lanes'),
   save: (lanes) => request('/lanes', { method: 'PUT', body: JSON.stringify({ lanes }) }),
+  getQueue: () => request('/lanes/queue'),
+  addKart: (body) => request('/lanes/queue', { method: 'POST', body: JSON.stringify(body) }),
+  removeKart: (id) => request(`/lanes/queue/${id}`, { method: 'DELETE' }),
 }
 
 // ── SSE stream ────────────────────────────────────────────────────────────
@@ -63,6 +72,7 @@ export function createTimingStream(sessionId, handlers) {
   es.addEventListener('competitor-lap', (e) => handlers.onCompetitorLap?.(JSON.parse(e.data)))
   es.addEventListener('pit-entry', (e) => handlers.onPitEntry?.(JSON.parse(e.data)))
   es.addEventListener('pit-exit',  (e) => handlers.onPitExit?.(JSON.parse(e.data)))
+  es.addEventListener('pit-count', (e) => handlers.onPitCount?.(JSON.parse(e.data)))
   es.onerror = (e) => handlers.onError?.(e)
 
   return () => es.close()

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -77,21 +78,33 @@ public class SseEmitterService {
         broadcast(sessionId, "pit-exit", payload);
     }
 
+    public void broadcastPitCount(String sessionId, String kartNumber, int count) {
+        broadcast(sessionId, "pit-count", Map.of(
+                "kartNumber", kartNumber,
+                "count", count
+        ));
+    }
+
     // ── Internal ─────────────────────────────────────────────────────────────
 
     private void broadcast(String sessionId, String event, Object data) {
-        List<SseEmitter> emitters = sessionEmitters.getOrDefault(sessionId, List.of());
-        List<SseEmitter> dead = new CopyOnWriteArrayList<>();
+        List<SseEmitter> emitters = sessionEmitters.get(sessionId);
+        if (emitters == null || emitters.isEmpty()) return;
+
+        List<SseEmitter> dead = new ArrayList<>();
 
         for (SseEmitter emitter : emitters) {
             try {
                 String json = objectMapper.writeValueAsString(data);
                 emitter.send(SseEmitter.event().name(event).data(json));
-            } catch (IOException e) {
+            } catch (IOException | IllegalStateException e) {
+                log.debug("Removing failed SSE emitter for session {}: {}", sessionId, e.getMessage());
                 dead.add(emitter);
             }
         }
-        emitters.removeAll(dead);
+        if (!dead.isEmpty()) {
+            emitters.removeAll(dead);
+        }
     }
 
     private void removeEmitter(String sessionId, SseEmitter emitter) {

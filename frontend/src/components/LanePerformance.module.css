@@ -34,7 +34,13 @@
   font-size: 1.05rem;
 }
 
-.count, .sampleCount {
+.count {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.queueHelp {
+  margin: -0.5rem 0 0;
   color: var(--text-muted);
   font-size: 0.75rem;
 }
@@ -77,30 +83,46 @@
 
 .assignControls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
 }
 
-.assignControls select, .assignControls button {
+.laneAssignButton {
   min-height: 2.4rem;
   padding: 0.4rem 0.65rem;
-  border: 1px solid var(--border-lit);
+  border: 1px solid var(--lane-color);
   border-radius: 4px;
-  background: var(--bg-panel);
-  color: var(--text-primary);
+  background: var(--lane-background);
+  color: var(--lane-color);
   font: inherit;
-}
-
-.assignControls button {
-  border-color: var(--amber);
-  background: var(--amber);
-  color: #141414;
   font-size: 0.75rem;
   font-weight: 700;
 }
 
-.assignControls button:disabled {
+.laneAssignButton:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.laneBlue {
+  --lane-color: var(--blue);
+  --lane-background: var(--blue-dim);
+}
+
+.laneGreen {
+  --lane-color: var(--green);
+  --lane-background: var(--green-dim);
+}
+
+.laneRed {
+  --lane-color: var(--red);
+  --lane-background: var(--red-dim);
+}
+
+.laneDefault {
+  --lane-color: var(--amber);
+  --lane-background: var(--bg-panel);
 }
 
 .laneGrid {
@@ -116,33 +138,143 @@
 }
 
 .laneTitle {
-  margin-bottom: 0.8rem;
+  margin-bottom: 0.6rem;
   color: var(--text-primary);
   font-weight: 700;
 }
 
-.metric {
+.queue {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0.5rem 0;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.metric span, .noData {
+.queueItem {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.65rem;
+  padding: 0.55rem;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.queuePosition {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.queueKartDetails {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.queueKartHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.queueKartHeader strong {
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.queueStatus {
+  color: var(--amber);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.assignedList {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.assignedTitle {
+  color: var(--text-muted);
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.assignedKart {
+  padding: 0.45rem 0.55rem;
+  border: 1px dashed var(--border-lit);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.queueMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  color: var(--amber);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.queueMetrics small, .noHistory, .noData {
   color: var(--text-muted);
   font-size: 0.75rem;
 }
 
-.metric strong {
-  color: var(--amber);
-  font-family: var(--font-mono);
-  font-size: 1rem;
+.queueMetrics small {
+  flex-basis: 100%;
+  font-family: inherit;
 }
 
-.sampleCount {
-  margin-top: 0.8rem;
-  font-size: 0.65rem;
+.queueRemove {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.queueRemove:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.kartQueueForm {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.kartQueueForm button {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border-lit);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.kartQueueForm button:disabled {
+  cursor: progress;
+  opacity: 0.6;
 }
 
 .empty, .noData {
@@ -151,6 +283,10 @@
   background: var(--bg-card);
   border: 1px dashed var(--border-lit);
   border-radius: 6px;
+}
+
+.noHistory {
+  font-size: 0.68rem;
 }
 
 .error {

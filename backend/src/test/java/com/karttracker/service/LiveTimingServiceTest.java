@@ -30,6 +30,9 @@ class LiveTimingServiceTest {
     @Mock
     private RaceSessionRepository sessionRepository;
 
+    @Mock
+    private PitStopService pitStopService;
+
     @InjectMocks
     private LiveTimingService liveTimingService;
 
@@ -81,5 +84,20 @@ class LiveTimingServiceTest {
 
         assertEquals(pageUrl, session.getTimingUrl());
         verify(hammerTimingClient).connect(pageUrl);
+    }
+
+    @Test
+    void finishingSessionReturnsAssignedPhysicalKarts() {
+        RaceSession session = RaceSession.builder()
+                .id("session")
+                .status(RaceSession.SessionStatus.ACTIVE)
+                .build();
+        when(sessionRepository.findById("session")).thenReturn(Optional.of(session));
+        when(sessionRepository.save(any(RaceSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        liveTimingService.finishSession("session");
+
+        verify(pitStopService).completeSessionKarts("session");
+        assertEquals(RaceSession.SessionStatus.FINISHED, session.getStatus());
     }
 }

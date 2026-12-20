@@ -1,6 +1,7 @@
 package com.karttracker.controller;
 
 import com.karttracker.dto.LapWindowDto;
+import com.karttracker.dto.KartPerformanceDto;
 import com.karttracker.model.PitStop;
 import com.karttracker.model.RaceSession;
 import com.karttracker.service.LiveTimingService;
@@ -63,6 +64,8 @@ public class PitStopController {
             return ResponseEntity.ok(pitStopService.assignLane(sessionId, pitStopId, request.laneName()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
@@ -74,6 +77,11 @@ public class PitStopController {
         return kartNumber == null || kartNumber.isBlank()
                 ? pitStopService.getAllPitStops(sessionId)
                 : pitStopService.getPitStops(sessionId, kartNumber);
+    }
+
+    @GetMapping("/performance/latest")
+    public List<KartPerformanceDto> getLatestKartPerformance() {
+        return pitStopService.getLatestKartPerformance();
     }
 
     /** GET /api/pit/{sessionId}/windows?kartNumber=42 — all analysis windows */

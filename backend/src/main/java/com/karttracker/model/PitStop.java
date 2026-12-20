@@ -23,6 +23,9 @@ public class PitStop {
     @Column(nullable = false)
     private String kartNumber;
 
+    @Column(length = 120)
+    private String teamName;
+
     @Column(nullable = false)
     private String sessionId;
 
@@ -56,14 +59,44 @@ public class PitStop {
     /** Number of laps used for post-pit average */
     private Integer postPitLapCount;
 
-    /** Lane selected for the completed stint before this pit stop */
+    /** Lane selected for the replacement physical kart assigned at this pit stop */
     @Column(length = 40)
     private String laneName;
 
-    /** Average lap time across the completed stint before this pit stop */
+    /** Stable internal lane-kart identity assigned to this transponder at this pit stop */
+    private Long assignedLaneKartId;
+
+    @Column(length = 120)
+    private String assignedLaneKartTeamName;
+
+    @Column(length = 40)
+    private String assignedLaneKartTransponderNumber;
+
+    /** Legacy lane-kart tracking key retained for existing sessions */
+    @Column(length = 40)
+    private String assignedPhysicalKartNumber;
+
+    /** Stable internal identity of the kart returned to the box */
+    private Long completedLaneKartId;
+
+    @Column(length = 120)
+    private String completedKartTeamName;
+
+    @Column(length = 40)
+    private String completedKartTransponderNumber;
+
+    /** Legacy lane-kart tracking key retained for existing sessions */
+    @Column(length = 40)
+    private String completedPhysicalKartNumber;
+
+    /** Lane the completed physical kart was taken from */
+    @Column(length = 40)
+    private String completedPhysicalKartLaneName;
+
+    /** Average lap time across the completed physical-kart stint */
     private Long stintAvgLapMs;
 
-    /** Number of laps in the completed stint before this pit stop */
+    /** Number of laps in the completed physical-kart stint */
     private Integer stintLapCount;
 
     /** Box duration in milliseconds (exitTime - entryTime) */

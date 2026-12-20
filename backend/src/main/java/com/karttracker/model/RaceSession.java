@@ -41,6 +41,9 @@ public class RaceSession {
     @Column(length = 500)
     private String timingUrl;
 
+    /** Cumulative pit-stop count reported by the live timing source, when available. */
+    private Integer reportedPitStopCount;
+
     @JsonIgnore
     @Column(length = 255)
     private String timingOrigin;

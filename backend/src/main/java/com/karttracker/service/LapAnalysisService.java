@@ -29,7 +29,7 @@ public class LapAnalysisService {
     @Value("${karttracker.analysis.post-pit-window:3}")
     private int postPitWindow;
 
-    /** Laps skipped right after leaving the box (the out-lap is slow and not representative) */
+    /** Total laps skipped after leaving the box, including the automatically excluded out-lap */
     @Value("${karttracker.analysis.post-pit-skip-laps:1}")
     private int postPitSkip;
 
@@ -54,10 +54,13 @@ public class LapAnalysisService {
         // Only available once the kart has left the box; skip the out-lap(s)
         List<Lap> postLaps = List.of();
         if (pitStop.getExitLapNumber() != null) {
+            int additionalSkip = Math.max(0, postPitSkip - 1);
             List<Lap> fetched = lapRepository.findPostPitLaps(
                     sessionId, kartNumber, pitStop.getExitLapNumber(),
-                    PageRequest.of(0, postPitWindow + postPitSkip));
-            postLaps = fetched.size() > postPitSkip ? fetched.subList(postPitSkip, fetched.size()) : List.of();
+                    PageRequest.of(0, postPitWindow + additionalSkip));
+            postLaps = fetched.size() > additionalSkip
+                    ? fetched.subList(additionalSkip, fetched.size())
+                    : List.of();
         }
 
         long prePitAvg = computeAvg(preLaps);

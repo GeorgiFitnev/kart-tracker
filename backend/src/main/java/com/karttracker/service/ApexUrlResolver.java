@@ -107,7 +107,26 @@ public final class ApexUrlResolver {
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
         try {
-            FetchedPage fetchedPage = fetch(client, page);
+            FetchedPage fetchedPage;
+            try {
+                fetchedPage = fetch(client, page);
+            } catch (HttpStatusException e) {
+                if (e.statusCode() != 403) throw e;
+
+                URI configUri = configScriptUri(page);
+                try {
+                    Optional<String> found = extractWsUrl(fetch(client, configUri).body());
+                    if (found.isPresent()) return found.get();
+                } catch (IOException configError) {
+                    throw new IOException(
+                            "HTTP 403 for the live-timing page; could not read its track configuration: "
+                                    + configError.getMessage(),
+                            e);
+                }
+                throw new IOException(
+                        "HTTP 403 for the live-timing page; no socket port was found in " + configUri,
+                        e);
+            }
             String html = fetchedPage.body();
             Optional<String> found = extractWsUrl(html);
             if (found.isPresent()) return found.get();
@@ -148,13 +167,38 @@ public final class ApexUrlResolver {
                 .GET()
                 .build();
         HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() / 100 != 2) throw new IOException("HTTP " + response.statusCode() + " for " + uri);
+        if (response.statusCode() / 100 != 2) throw new HttpStatusException(response.statusCode(), uri);
         String body = response.body();
         return new FetchedPage(response.uri(), body.length() > MAX_BYTES ? body.substring(0, MAX_BYTES) : body);
     }
 
+    static URI configScriptUri(URI page) {
+        String path = page.getPath();
+        if (path == null || path.isBlank()) path = "/";
+        String lastSegment = path.substring(path.lastIndexOf('/') + 1);
+        String directory = path.endsWith("/")
+                ? path
+                : lastSegment.matches("(?i).+\\.html?")
+                        ? path.substring(0, path.lastIndexOf('/') + 1)
+                        : path + "/";
+        return page.resolve(directory + "javascript/config.js");
+    }
+
     private static boolean isApexHost(String host) {
         return host != null && (host.equalsIgnoreCase("apex-timing.com") || host.toLowerCase().endsWith(".apex-timing.com"));
+    }
+
+    private static final class HttpStatusException extends IOException {
+        private final int statusCode;
+
+        private HttpStatusException(int statusCode, URI uri) {
+            super("HTTP " + statusCode + " for " + uri);
+            this.statusCode = statusCode;
+        }
+
+        int statusCode() {
+            return statusCode;
+        }
     }
 
     private record FetchedPage(URI uri, String body) { }

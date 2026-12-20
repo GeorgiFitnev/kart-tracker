@@ -14,7 +14,9 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -62,6 +64,42 @@ class TimingWebSocketClientTest {
     }
 
     @Test
+    void importedHistoricalLapsArePersistedAndBroadcastForTheirSession() {
+        LapRepository laps = mock(LapRepository.class);
+        RaceSessionRepository sessions = mock(RaceSessionRepository.class);
+        SseEmitterService sse = mock(SseEmitterService.class);
+        TestClient client = client(laps, sessions, sse);
+        when(laps.findBySessionIdAndKartNumberAndLapNumber("session", "51", 1))
+                .thenReturn(Optional.empty());
+        when(laps.save(any(Lap.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        client.importLaps("session", List.of(incomingLap()));
+
+        verify(laps).save(any(Lap.class));
+        verify(sse).broadcastLap(eq("session"), any(Lap.class));
+    }
+
+    @Test
+    void historicalOutLapIsMarkedForExclusion() {
+        LapRepository laps = mock(LapRepository.class);
+        RaceSessionRepository sessions = mock(RaceSessionRepository.class);
+        SseEmitterService sse = mock(SseEmitterService.class);
+        PitStopService pitStops = mock(PitStopService.class);
+        TestClient client = client(laps, sessions, sse);
+        ReflectionTestUtils.setField(client, "pitStopService", pitStops);
+        when(pitStops.isPitLap("session", "51", 1)).thenReturn(true);
+        when(laps.findBySessionIdAndKartNumberAndLapNumber("session", "51", 1))
+                .thenReturn(Optional.empty());
+        when(laps.save(any(Lap.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        client.laps = List.of(incomingLap());
+
+        client.importLaps("session", client.laps);
+
+        verify(laps).save(org.mockito.ArgumentMatchers.argThat(Lap::isPitLap));
+        assertTrue(client.laps.get(0).isPitLap());
+    }
+
+    @Test
     void liveTimingPitSignalsAreRecordedForCompetitorKarts() {
         LapRepository laps = mock(LapRepository.class);
         RaceSessionRepository sessions = mock(RaceSessionRepository.class);
@@ -82,7 +120,8 @@ class TimingWebSocketClientTest {
         client.pitSignals = List.of(new TimingWebSocketClient.PitSignal("52", false));
         client.emitPitSignals();
 
-        verify(pitStops).enterBox(any(RaceSession.class), eq("52"), eq("Detected from live timing"));
+        verify(pitStops).enterBox(
+                any(RaceSession.class), eq("52"), eq((String) null), eq("Detected from live timing"));
         verify(pitStops).exitBox(any(RaceSession.class), eq("52"), eq(null));
     }
 
@@ -101,12 +140,28 @@ class TimingWebSocketClientTest {
         verify(pitStops, never()).getOpenPitStop("session", "52");
     }
 
+    @Test
+    void persistsAndBroadcastsTheSelectedKartsCumulativePitCount() {
+        LapRepository laps = mock(LapRepository.class);
+        RaceSessionRepository sessions = mock(RaceSessionRepository.class);
+        SseEmitterService sse = mock(SseEmitterService.class);
+        TestClient client = client(laps, sessions, sse);
+        client.pitCounts = List.of(new TimingWebSocketClient.PitCountSignal("51", 4));
+
+        client.emitPitCounts();
+
+        verify(sessions).save(argThat(session -> session.getReportedPitStopCount() == 4));
+        verify(sse).broadcastPitCount("session", "51", 4);
+    }
+
     private static TestClient client(
             LapRepository laps, RaceSessionRepository sessions, SseEmitterService sse) {
         TestClient client = new TestClient();
         ReflectionTestUtils.setField(client, "lapRepository", laps);
         ReflectionTestUtils.setField(client, "sessionRepository", sessions);
         ReflectionTestUtils.setField(client, "sseEmitterService", sse);
+        ReflectionTestUtils.setField(client, "pitStopService", mock(PitStopService.class));
+        ReflectionTestUtils.setField(client, "pitLapDetectionService", mock(PitLapDetectionService.class));
         ReflectionTestUtils.setField(client, "objectMapper", new ObjectMapper());
         when(sessions.findByStatus(RaceSession.SessionStatus.ACTIVE)).thenReturn(Optional.of(
                 RaceSession.builder()
@@ -114,6 +169,8 @@ class TimingWebSocketClientTest {
                         .kartNumber("51")
                         .status(RaceSession.SessionStatus.ACTIVE)
                         .build()));
+        when(sessions.save(any(RaceSession.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
         return client;
     }
 
@@ -142,6 +199,7 @@ class TimingWebSocketClientTest {
     private static final class TestClient extends TimingWebSocketClient {
         private List<Lap> laps = List.of();
         private List<PitSignal> pitSignals = List.of();
+        private List<PitCountSignal> pitCounts = List.of();
 
         @Override
         protected Lap.TimingSource getSource() {
@@ -155,15 +213,23 @@ class TimingWebSocketClientTest {
 
         @Override
         protected FeedResult parseMessage(String message) {
-            return new FeedResult(laps, pitSignals);
+            return new FeedResult(laps, pitSignals, pitCounts);
         }
 
         private void replayHistory() {
             processHistoricalFrame("history");
         }
 
+        private void importLaps(String sessionId, List<Lap> laps) {
+            processHistoricalLaps(sessionId, laps);
+        }
+
         private void emitPitSignals() {
             processFrame("live");
+        }
+
+        private void emitPitCounts() {
+            processFrame("pit-count");
         }
     }
 }

@@ -3,19 +3,19 @@ import { formatMs } from '../utils/format'
 
 export function StatsBar({ session, laps, pitStops, avgLapMs, bestLapMs }) {
   const totalLaps  = laps.filter(l => !l.pitLap).length
-  const pitCount   = pitStops.length
+  const pitCount   = Math.max(session?.reportedPitStopCount ?? 0, pitStops.length)
 
   return (
     <div className={styles.bar}>
       <div className={styles.kartId}>
-        <span className={styles.kartLabel}>KART</span>
+        <span className={styles.kartLabel}>TRANSPONDER</span>
         <span className={styles.kartNum}>#{session?.kartNumber ?? '—'}</span>
       </div>
 
       <Stat label="Laps" value={totalLaps || '—'} />
       <Stat label="Best lap" value={formatMs(bestLapMs)} highlight />
       <Stat label="Avg lap" value={formatMs(avgLapMs)} />
-      <Stat label="Pit stops" value={pitCount || '—'} />
+      <Stat label="Pit stops" value={pitCount} />
 
       <div className={styles.source}>
         <span className={styles.sourceLabel}>Source</span>

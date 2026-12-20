@@ -7,6 +7,8 @@ export function useRaceData() {
   const [laps, setLaps]             = useState([])
   const [pitStops, setPitStops]     = useState([])
   const [allPitStops, setAllPitStops] = useState([])
+  const [kartPerformance, setKartPerformance] = useState([])
+  const [laneKarts, setLaneKarts] = useState([])
   const [pitWindows, setPitWindows] = useState([])
   const [openPitStop, setOpenPitStop] = useState(null)
   const [laneNames, setLaneNames] = useState(['Blue', 'Green', 'Red'])
@@ -25,17 +27,33 @@ export function useRaceData() {
     setAllPitStops(allStops || [])
   }, [])
 
+  const refreshKartPerformance = useCallback(async () => {
+    try {
+      setKartPerformance(await PitAPI.getLatestKartPerformance() || [])
+    } catch (e) {
+      setError(e.message)
+    }
+  }, [])
+
+  const refreshLaneQueue = useCallback(async () => {
+    setLaneKarts(await LaneAPI.getQueue() || [])
+  }, [])
+
   // ── Load active session on mount ─────────────────────────────────────────
 
   const loadSession = useCallback(async () => {
     try {
       setLoading(true)
-      const [active, configuredLanes] = await Promise.all([
+      const [active, configuredLanes, latestKartPerformance, availableKarts] = await Promise.all([
         SessionsAPI.getActive().catch(() => null),
         LaneAPI.get(),
+        PitAPI.getLatestKartPerformance(),
+        LaneAPI.getQueue(),
       ])
       setSession(active)
       setLaneNames(configuredLanes)
+      setKartPerformance(latestKartPerformance || [])
+      setLaneKarts(availableKarts || [])
 
       if (active) {
         const [lapsData, stopsData, allStopsData] = await Promise.all([
@@ -92,6 +110,17 @@ export function useRaceData() {
     return () => { active = false }
   }, [session?.id, session?.timingSource, comparisonTopCount])
 
+  const setLapPitFlag = useCallback(async (lap, pitLap) => {
+    if (!session || lap.id == null) return
+    try {
+      const updatedLap = await TimingAPI.setLapPitFlag(session.id, lap.id, pitLap)
+      setLaps(prev => prev.map(item => item.id === updatedLap.id ? updatedLap : item))
+      refreshLapComparison()
+    } catch (e) {
+      setError(e.message)
+    }
+  }, [session, refreshLapComparison])
+
   // ── SSE live updates ──────────────────────────────────────────────────────
 
   useSSE(session?.id, {
@@ -118,18 +147,27 @@ export function useRaceData() {
       if (session && data.kartNumber === session.kartNumber) setOpenPitStop(data)
       if (session) {
         refreshPitStops(session.id, session.kartNumber).catch(e => setError(e.message))
+        refreshKartPerformance()
+        refreshLaneQueue().catch(e => setError(e.message))
       }
     },
     onPitExit: (data) => {
       if (session) {
         refreshPitStops(session.id, session.kartNumber)
           .catch(e => setError(e.message))
+        refreshKartPerformance()
+        refreshLaneQueue().catch(e => setError(e.message))
         if (data.kartNumber === session.kartNumber) {
           setOpenPitStop(null)
           PitAPI.getWindows(session.id, session.kartNumber)
             .then(setPitWindows)
             .catch(e => setError(e.message))
         }
+      }
+    },
+    onPitCount: (data) => {
+      if (data.kartNumber === session?.kartNumber) {
+        setSession(prev => prev ? { ...prev, reportedPitStopCount: data.count } : prev)
       }
     },
   })
@@ -161,8 +199,9 @@ export function useRaceData() {
     setOpenPitStop(pitStop)
     setPitStops(prev => prev.some(p => p.id === pitStop.id) ? prev : [...prev, pitStop])
     setAllPitStops(prev => prev.some(p => p.id === pitStop.id) ? prev : [...prev, pitStop])
+    await Promise.all([refreshLaneQueue(), refreshKartPerformance()])
     return pitStop
-  }, [session])
+  }, [session, refreshKartPerformance, refreshLaneQueue])
 
   const exitBox = useCallback(async (notes = '') => {
     if (!session) return
@@ -182,8 +221,20 @@ export function useRaceData() {
     setPitStops(prev => prev.map(stop => stop.id === updatedStop.id ? updatedStop : stop))
     setAllPitStops(prev => prev.map(stop => stop.id === updatedStop.id ? updatedStop : stop))
     setOpenPitStop(prev => prev?.id === updatedStop.id ? updatedStop : prev)
+    await Promise.all([refreshKartPerformance(), refreshLaneQueue()])
     return updatedStop
-  }, [session])
+  }, [session, refreshKartPerformance, refreshLaneQueue])
+
+  const addLaneKart = useCallback(async (laneName) => {
+    const added = await LaneAPI.addKart({ laneName })
+    await refreshLaneQueue()
+    return added
+  }, [refreshLaneQueue])
+
+  const removeLaneKart = useCallback(async (id) => {
+    await LaneAPI.removeKart(id)
+    setLaneKarts(prev => prev.filter(kart => kart.id !== id))
+  }, [])
 
   const saveLaneNames = useCallback(async (names) => {
     const savedNames = await LaneAPI.save(names)
@@ -206,14 +257,15 @@ export function useRaceData() {
     : null
 
   return {
-    session, laps, pitStops, allPitStops, pitWindows, openPitStop,
+    session, laps, pitStops, allPitStops, pitWindows, openPitStop, kartPerformance, laneKarts,
     loading, error,
     // derived
     avgLapMs, bestLapMs, cleanLaps,
     lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
     // actions
     startSession, finishSession, enterBox, exitBox, addManualLap,
-    assignLane, saveLaneNames,
+    assignLane, saveLaneNames, addLaneKart, removeLaneKart,
+    setLapPitFlag,
     laneNames,
     reload: loadSession,
   }

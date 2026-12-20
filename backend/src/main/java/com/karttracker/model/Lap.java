@@ -47,6 +47,16 @@ public class Lap {
     @Builder.Default
     private boolean pitLap = false;
 
+    /** True when the short-lap heuristic set pitLap. */
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean pitLapAutoDetected = false;
+
+    /** True when a user explicitly marked or unmarked this lap. */
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean pitLapManuallySet = false;
+
     /** Session this lap belongs to */
     @Column(nullable = false)
     private String sessionId;

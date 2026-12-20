@@ -72,6 +72,11 @@
   border-color: var(--border-lit);
 }
 
+.error {
+  color: var(--red);
+  font-size: 0.75rem;
+}
+
 .btn {
   padding: 0.9rem;
   border: none;

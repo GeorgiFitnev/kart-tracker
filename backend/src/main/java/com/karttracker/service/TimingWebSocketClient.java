@@ -51,12 +51,23 @@ public abstract class TimingWebSocketClient {
             });
 
     /** The feed says a kart entered (entering = true) or left (false) the pit. */
-    public record PitSignal(String kartNumber, boolean entering) { }
+    public record PitSignal(String kartNumber, boolean entering, String teamName) {
+        public PitSignal(String kartNumber, boolean entering) {
+            this(kartNumber, entering, null);
+        }
+    }
+
+    /** The feed reports its cumulative pit-stop count for a kart. */
+    public record PitCountSignal(String kartNumber, int count) { }
 
     /** What one frame contained. */
-    protected record FeedResult(List<Lap> laps, List<PitSignal> pit) {
+    protected record FeedResult(List<Lap> laps, List<PitSignal> pit, List<PitCountSignal> pitCounts) {
+        protected FeedResult(List<Lap> laps, List<PitSignal> pit) {
+            this(laps, pit, List.of());
+        }
+
         static FeedResult laps(List<Lap> laps) {
-            return new FeedResult(laps, List.of());
+            return new FeedResult(laps, List.of(), List.of());
         }
     }
 
@@ -64,6 +75,7 @@ public abstract class TimingWebSocketClient {
     @Autowired protected SseEmitterService sseEmitterService;
     @Autowired protected RaceSessionRepository sessionRepository;
     @Autowired protected PitStopService pitStopService;
+    @Autowired protected PitLapDetectionService pitLapDetectionService;
     @Autowired protected ObjectMapper objectMapper;
 
     @Value("${karttracker.timing.record-frames:false}")
@@ -257,50 +269,100 @@ public abstract class TimingWebSocketClient {
         if (record) record(message);
         try {
             FeedResult result = parseMessage(message);
-            if (result == null || (result.laps().isEmpty() && result.pit().isEmpty())) return;
-
-            Optional<RaceSession> activeSession = sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE);
-            if (activeSession.isEmpty()) return;
-            RaceSession session = activeSession.get();
-
-            for (Lap lap : result.laps()) {
-                if (!session.getKartNumber().equals(lap.getKartNumber())
-                        && getSource() != Lap.TimingSource.APEX_TIMING
-                        && getSource() != Lap.TimingSource.HAMMER_TIMING) continue;
-                Optional<Lap> existing = lapRepository.findBySessionIdAndKartNumberAndLapNumber(
-                        session.getId(), lap.getKartNumber(), lap.getLapNumber());
-                Lap saved;
-                if (existing.isPresent()) {
-                    Lap stored = existing.get();
-                    if (!historicalReplay || stored.getSource() != getSource()) continue;
-                    if (Objects.equals(stored.getLapTimeMs(), lap.getLapTimeMs())
-                            && Objects.equals(stored.getCategoryColor(), lap.getCategoryColor())) continue;
-                    stored.setLapTimeMs(lap.getLapTimeMs());
-                    stored.setCategoryColor(lap.getCategoryColor());
-                    saved = lapRepository.save(stored);
-                } else {
-                    lap.setSessionId(session.getId());
-                    lap.setTimestamp(Instant.now());
-                    lap.setSource(getSource());
-                    saved = lapRepository.save(lap);
-                }
-
-                log.info("[{}] Lap saved: kart={} lap={} time={}",
-                        getSource(), saved.getKartNumber(), saved.getLapNumber(), saved.getFormattedLapTime());
-                if (session.getKartNumber().equals(saved.getKartNumber())) {
-                    sseEmitterService.broadcastLap(session.getId(), saved);
-                } else if (saved.getCategoryColor() != null) {
-                    sseEmitterService.broadcastCompetitorLap(session.getId(), saved);
-                }
-            }
-
-            if (!historicalReplay) {
-                for (PitSignal signal : result.pit()) {
-                    applyPitSignal(session, signal);
-                }
-            }
+            processFeedResult(result, historicalReplay, null);
         } catch (Exception e) {
             log.error("[{}] Error processing frame: {}", getSource(), abbreviate(message), e);
+        }
+    }
+
+    protected final void processHistoricalLaps(String expectedSessionId, List<Lap> laps) {
+        try {
+            processFeedResult(FeedResult.laps(laps), true, expectedSessionId);
+        } catch (Exception e) {
+            log.error("[{}] Error processing historical laps for session {}",
+                    getSource(), expectedSessionId, e);
+        }
+    }
+
+    private void processFeedResult(FeedResult result, boolean historicalReplay, String expectedSessionId) {
+        if (result == null || (result.laps().isEmpty() && result.pit().isEmpty()
+                && result.pitCounts().isEmpty())) return;
+
+        Optional<RaceSession> activeSession = sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE);
+        if (activeSession.isEmpty()) return;
+        RaceSession session = activeSession.get();
+        if (expectedSessionId != null && !expectedSessionId.equals(session.getId())) return;
+
+        for (PitCountSignal signal : result.pitCounts()) {
+            if (getSource() != Lap.TimingSource.APEX_TIMING
+                    || !session.getKartNumber().equals(signal.kartNumber())) continue;
+            if (!Objects.equals(session.getReportedPitStopCount(), signal.count())) {
+                session.setReportedPitStopCount(signal.count());
+                session = sessionRepository.save(session);
+            }
+            sseEmitterService.broadcastPitCount(session.getId(), signal.kartNumber(), signal.count());
+        }
+
+        boolean selectedKartLapChanged = false;
+        for (Lap lap : result.laps()) {
+            if (!session.getKartNumber().equals(lap.getKartNumber())
+                    && getSource() != Lap.TimingSource.APEX_TIMING
+                    && getSource() != Lap.TimingSource.HAMMER_TIMING) continue;
+            if (pitStopService.isPitLap(session.getId(), lap.getKartNumber(), lap.getLapNumber())) {
+                lap.setPitLap(true);
+                lap.setPitLapAutoDetected(false);
+                lap.setPitLapManuallySet(false);
+            }
+            Optional<Lap> existing = lapRepository.findBySessionIdAndKartNumberAndLapNumber(
+                    session.getId(), lap.getKartNumber(), lap.getLapNumber());
+            Lap saved;
+            if (existing.isPresent()) {
+                Lap stored = existing.get();
+                if (!historicalReplay || stored.getSource() != getSource()) {
+                    if (!lap.isPitLap() || (stored.isPitLap() && !stored.isPitLapAutoDetected())) continue;
+                    stored.setPitLap(true);
+                    stored.setPitLapAutoDetected(false);
+                    stored.setPitLapManuallySet(false);
+                } else {
+                    boolean eventConfirmsAutoFlag = lap.isPitLap() && stored.isPitLapAutoDetected();
+                    if (Objects.equals(stored.getLapTimeMs(), lap.getLapTimeMs())
+                            && Objects.equals(stored.getCategoryColor(), lap.getCategoryColor())
+                            && (stored.isPitLap() || !lap.isPitLap())
+                            && !eventConfirmsAutoFlag) continue;
+                    stored.setLapTimeMs(lap.getLapTimeMs());
+                    stored.setCategoryColor(lap.getCategoryColor());
+                    if (lap.isPitLap()) {
+                        stored.setPitLap(true);
+                        stored.setPitLapAutoDetected(false);
+                        stored.setPitLapManuallySet(false);
+                    }
+                }
+                saved = lapRepository.save(stored);
+            } else {
+                lap.setSessionId(session.getId());
+                lap.setTimestamp(Instant.now());
+                lap.setSource(getSource());
+                saved = lapRepository.save(lap);
+            }
+
+            log.info("[{}] Lap saved: kart={} lap={} time={}",
+                    getSource(), saved.getKartNumber(), saved.getLapNumber(), saved.getFormattedLapTime());
+            if (session.getKartNumber().equals(saved.getKartNumber())) {
+                selectedKartLapChanged = true;
+                sseEmitterService.broadcastLap(session.getId(), saved);
+            } else if (saved.getCategoryColor() != null) {
+                sseEmitterService.broadcastCompetitorLap(session.getId(), saved);
+            }
+        }
+
+        if (selectedKartLapChanged) {
+            pitLapDetectionService.detectPitLaps(session.getId(), session.getKartNumber());
+        }
+
+        if (!historicalReplay) {
+            for (PitSignal signal : result.pit()) {
+                applyPitSignal(session, signal);
+            }
         }
     }
 
@@ -331,7 +393,8 @@ public abstract class TimingWebSocketClient {
         boolean stopOpen = pitStopService.getOpenPitStop(session.getId(), signal.kartNumber()).isPresent();
         try {
             if (signal.entering() && !stopOpen) {
-                pitStopService.enterBox(session, signal.kartNumber(), "Detected from live timing");
+                pitStopService.enterBox(
+                        session, signal.kartNumber(), signal.teamName(), "Detected from live timing");
                 log.info("[{}] Kart {} entered the pit", getSource(), signal.kartNumber());
             } else if (!signal.entering() && stopOpen) {
                 pitStopService.exitBox(session, signal.kartNumber(), null);

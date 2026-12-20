@@ -2,11 +2,29 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ReferenceLine, ResponsiveContai
 import styles from './PitAnalysis.module.css'
 import { formatMs, formatDelta, formatDuration, formatTime } from '../utils/format'
 
-export function PitAnalysis({ windows, pitStops, laps }) {
+export function PitAnalysis({ windows, pitStops, laps, avgLapMs, reportedPitStopCount }) {
+  const cleanLapTimes = laps
+    .filter(lap => !lap.pitLap)
+    .map(lap => lap.lapTimeMs)
+    .filter(time => Number.isFinite(time) && time >= 0)
+  const minLapTime = cleanLapTimes.length > 0
+    ? Math.floor(Math.min(...cleanLapTimes) / 1000) * 1000
+    : undefined
+  const averageLapCeiling = Number.isFinite(avgLapMs)
+    ? Math.ceil((avgLapMs + 1000) / 1000) * 1000
+    : undefined
+  const maxLapTime = minLapTime === undefined || averageLapCeiling === undefined
+    ? undefined
+    : Math.max(minLapTime + 1000, averageLapCeiling)
+  const lapTimeDomain = minLapTime === undefined || maxLapTime === undefined
+    ? ['auto', 'auto']
+    : [minLapTime, maxLapTime]
+
   if (windows.length === 0) {
     return (
       <div className={styles.empty}>
-        No pit stops recorded yet. Press <strong>ENTER BOX</strong> when the kart comes in.
+        No pit-stop analysis data is available yet.
+        {reportedPitStopCount != null && ` Apex reports ${reportedPitStopCount} total stops.`}
       </div>
     )
   }
@@ -34,6 +52,8 @@ export function PitAnalysis({ windows, pitStops, laps }) {
               axisLine={{ stroke: '#252c3a' }}
             />
             <YAxis
+              domain={lapTimeDomain}
+              allowDataOverflow={minLapTime !== undefined && maxLapTime !== undefined}
               tickFormatter={v => formatMs(v)}
               tick={{ fill: '#6b7a99', fontSize: 10, fontFamily: 'JetBrains Mono' }}
               tickLine={false}
@@ -58,6 +78,11 @@ export function PitAnalysis({ windows, pitStops, laps }) {
       {/* Pit stop windows */}
       <div className={styles.windowList}>
         <div className={styles.sectionTitle}>Pit Stop Analysis</div>
+        {reportedPitStopCount > windows.length && (
+          <div className={styles.notes}>
+            Timing reports {reportedPitStopCount} total pit stops; detailed analysis is available for {windows.length}.
+          </div>
+        )}
         {windows.map((w, i) => {
           const matchStop = pitStops.find(p => p.id === w.pitStopId)
           const boxDuration = matchStop?.boxDurationMs

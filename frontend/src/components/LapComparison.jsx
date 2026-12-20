@@ -14,14 +14,12 @@ export function LapComparison({
   const deltaClass = delta > 0 ? styles.slower : delta < 0 ? styles.faster : styles.even
 
   return (
-    <div className={styles.wrap}>
+    <section className={styles.wrap} aria-label="Pace comparison widget">
       <header className={styles.header}>
-        <div>
-          <div className={styles.eyebrow}>
-            Live pace check{comparison?.categoryLabel ? ` · ${comparison.categoryLabel}` : ''}
-          </div>
-          <h2>Your last lap vs the class</h2>
-          <p>Compared with the fastest latest laps from other karts in the same live-timing category.</p>
+        <div className={styles.heading}>
+          <div className={styles.eyebrow}>Live pace</div>
+          <h2>Pace comparison</h2>
+          {comparison?.categoryLabel && <span className={styles.category}>{comparison.categoryLabel}</span>}
         </div>
         <div className={styles.selector} aria-label="Reference group size">
           {TOP_COUNTS.map(count => (
@@ -30,23 +28,24 @@ export function LapComparison({
               type="button"
               className={count === topCount ? styles.selected : ''}
               onClick={() => onTopCountChange(count)}
+              aria-pressed={count === topCount}
             >
-              Top {count}
+              {count}
             </button>
           ))}
         </div>
       </header>
 
       {timingSource === 'MANUAL' || comparison?.supported === false ? (
-        <div className={styles.message}>Lap comparison needs a live timing feed with category data.</div>
+        <div className={styles.message}>Live timing category data required.</div>
       ) : loading ? (
-        <div className={styles.message}>Loading category lap data…</div>
+        <div className={styles.message}>Loading pace data…</div>
       ) : !comparison?.ownLastLapMs ? (
-        <div className={styles.message}>Waiting for your first lap and category from live timing.</div>
+        <div className={styles.message}>Waiting for your first lap.</div>
       ) : !comparison.categoryColor ? (
-        <div className={styles.message}>This timing feed has not provided category data for your kart.</div>
+        <div className={styles.message}>Category data not available for this transponder.</div>
       ) : comparison.competitorsIncluded === 0 ? (
-        <div className={styles.message}>Waiting for other karts in your category to complete a lap.</div>
+        <div className={styles.message}>Waiting for other karts in this category.</div>
       ) : (
         <>
           <section className={styles.summary}>
@@ -57,7 +56,7 @@ export function LapComparison({
               </strong>
             </article>
             <article className={styles.metric}>
-              <span>Top {comparison.competitorsIncluded}/{comparison.requestedTopCount} average</span>
+              <span>Top {comparison.competitorsIncluded} average</span>
               <strong>{formatMs(comparison.referenceAverageLapMs)}</strong>
             </article>
             <article className={`${styles.metric} ${styles.deltaMetric}`}>
@@ -70,23 +69,21 @@ export function LapComparison({
           </section>
 
           <section className={styles.competitors}>
-            <div className={styles.listTitle}>Fastest latest laps · same category</div>
+            <div className={styles.listTitle}>Fastest competitors</div>
             {comparison.competitors.map((competitor, index) => (
               <div className={styles.row} key={competitor.kartNumber}>
                 <span className={styles.rank}>{index + 1}</span>
                 <span className={styles.kart}>
-                  Kart #{competitor.kartNumber}
+                  #{competitor.kartNumber}
                   {competitor.teamName && <small>{competitor.teamName}</small>}
                 </span>
                 <strong>{formatMs(competitor.lapTimeMs)}</strong>
               </div>
             ))}
           </section>
-          <p className={styles.note}>
-            Positive difference means your lap was slower than the group average.
-          </p>
+          <p className={styles.note}>Positive difference means slower than the group average.</p>
         </>
       )}
-    </div>
+    </section>
   )
 }

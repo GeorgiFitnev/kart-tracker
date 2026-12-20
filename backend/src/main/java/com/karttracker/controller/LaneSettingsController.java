@@ -1,5 +1,7 @@
 package com.karttracker.controller;
 
+import com.karttracker.dto.LaneQueueKartDto;
+import com.karttracker.service.LaneQueueService;
 import com.karttracker.service.LaneSettingsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,7 @@ import java.util.Map;
 public class LaneSettingsController {
 
     private final LaneSettingsService laneSettingsService;
+    private final LaneQueueService laneQueueService;
 
     @GetMapping
     public List<String> getLaneNames() {
@@ -29,5 +32,30 @@ public class LaneSettingsController {
         }
     }
 
+    @GetMapping("/queue")
+    public List<LaneQueueKartDto> getQueueKarts() {
+        return laneQueueService.getQueueKarts();
+    }
+
+    @PostMapping("/queue")
+    public ResponseEntity<?> addKartToQueue(@RequestBody LaneKartRequest request) {
+        try {
+            return ResponseEntity.ok(laneQueueService.addKart(request.laneName()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/queue/{id}")
+    public ResponseEntity<?> removeKartFromQueue(@PathVariable Long id) {
+        try {
+            laneQueueService.removeAvailableKart(id);
+            return ResponseEntity.noContent().build();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     public record LaneSettingsRequest(List<String> lanes) {}
+    public record LaneKartRequest(String laneName) {}
 }

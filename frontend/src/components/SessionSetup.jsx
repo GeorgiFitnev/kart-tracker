@@ -19,7 +19,7 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
     try {
       await onStart(
         kartNumber.trim(),
-        sessionName.trim() || `Session — Kart #${kartNumber}`,
+        sessionName.trim() || `Session — Transponder #${kartNumber}`,
         timingSource,
         timingUrl.trim()
       )
@@ -53,7 +53,7 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
 
         <form onSubmit={handleStart} className={styles.form}>
           <div className={styles.field}>
-            <label>Kart Number</label>
+            <label>Transponder Number</label>
             <input
               type="text"
               value={kartNumber}

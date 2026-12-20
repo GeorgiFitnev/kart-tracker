@@ -11,6 +11,7 @@ export function PitBoxButton({ isInBox, onEnter, onExit, openPitStop, auto = fal
   const [notes,   setNotes]   = useState('')
   const [loading, setLoading] = useState(false)
   const [elapsed, setElapsed] = useState(null)
+  const [error, setError] = useState('')
 
   // Tick box duration while in pit
   useEffect(() => {
@@ -24,13 +25,17 @@ export function PitBoxButton({ isInBox, onEnter, onExit, openPitStop, auto = fal
 
   async function handleEnter() {
     setLoading(true)
+    setError('')
     try { await onEnter(notes); setNotes('') }
+    catch (e) { setError(e.message) }
     finally { setLoading(false) }
   }
 
   async function handleExit() {
     setLoading(true)
+    setError('')
     try { await onExit(notes); setNotes('') }
+    catch (e) { setError(e.message) }
     finally { setLoading(false) }
   }
 
@@ -50,6 +55,8 @@ export function PitBoxButton({ isInBox, onEnter, onExit, openPitStop, auto = fal
           </>
         )}
       </div>
+
+      {error && <div className={styles.error}>{error}</div>}
 
       {auto ? (
         <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>

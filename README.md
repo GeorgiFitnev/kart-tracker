@@ -53,7 +53,9 @@ In the start form choose the source and paste the **Timing URL**.
   a full `wss://live-data.apex-timing.com:PORT/` URL, or the live-timing page link; for a link the backend
   downloads the page and its apex-timing.com scripts and searches them for the port (best effort, falls back
   to a clear error). The resolved URL is shown in the session panel. The app records lap events for karts in the
-  feed so it can compare your latest lap with the fastest latest laps in your color-coded category. Manual lookup:
+  feed so it can compare your latest lap with the fastest latest laps in your color-coded category. When the live
+  grid arrives, KartTracker also imports the selected kart's available ApexTiming lap history for that session.
+  Manual lookup:
   DevTools → Network → WS. The parser (`ApexFrameParser`) is built from real captured frames and covered by
   `ApexFrameParserTest`.
 - **HammerTiming**: paste the public session page URL, including its `?session=<UUID>` value
@@ -172,6 +174,7 @@ npm run dev
   "timingUrl": "wss://live-data.apex-timing.com:8013/" }
 ```
 `timingSource`: `APEX_TIMING` | `HAMMER_TIMING` | `MANUAL`
+`kartNumber` identifies the team's transponder from the timing feed, not the physical kart.
 
 ### Pit Stops
 | Method | Path | Description |
@@ -181,12 +184,14 @@ npm run dev
 | GET | /api/pit/{sessionId}/stops | All pit stops |
 | GET | /api/pit/{sessionId}/windows | All analysis windows |
 | GET | /api/pit/open | Currently open pit stop |
-| PUT | /api/pit/{sessionId}/stops/{pitStopId}/lane | Assign a completed stint to a configured lane |
+| GET | /api/pit/performance/latest | Per-lane-kart performance from that kart's latest session |
+| PUT | /api/pit/{sessionId}/stops/{pitStopId}/lane | Assign the first available kart from a lane to a waiting transponder |
 
 **Enter/Exit body:**
 ```json
 { "sessionId": "...", "notes": "Fuel + front tyres" }
 ```
+The lap on pit entry and the first completed lap after pit exit remain visible in lap history but are excluded from pace, comparison, and stint calculations.
 
 ### Timing
 | Method | Path | Description |
@@ -194,6 +199,7 @@ npm run dev
 | GET | /api/timing/{sessionId}/laps | All laps |
 | GET | /api/timing/{sessionId}/comparison?top=3 | Compare against the fastest 3, 5, or 10 latest laps in the same color category |
 | GET | /api/timing/{sessionId}/stream | SSE live stream |
+| PUT | /api/timing/{sessionId}/laps/{lapId}/pit | Mark or unmark a lap as a pit lap |
 | POST | /api/timing/manual-lap | Add manual lap |
 | POST | /api/timing/replay | Replay a recorded frame file |
 
@@ -202,6 +208,14 @@ npm run dev
 |--------|------|-------------|
 | GET | /api/lanes | Get the configured lane names (defaults to Blue, Green, Red) |
 | PUT | /api/lanes | Save one to three reusable lane names |
+| GET | /api/lanes/queue | List available karts in FIFO order with their last team/transponder |
+| POST | /api/lanes/queue | Add an untracked kart slot to a lane's available queue |
+| DELETE | /api/lanes/queue/{id} | Remove an available kart slot from a lane |
+
+**Add kart slot body:**
+```json
+{ "laneName": "Blue" }
+```
 
 ---
 
@@ -219,10 +233,14 @@ is unavailable for those sessions.
 
 ## Lane and Stint Performance
 
-When a kart enters the box, the pit crew assigns the completed stint to a lane. Configure one to three lane names
-in **Lane Settings** (Blue, Green, and Red by default). The **Lane Performance** screen reports each lane's average
-lap time and average laps per completed stint for the current kart. Lane assignments and stint results are stored
-with the pit-stop records.
+Live timing's kart number identifies the team's transponder; chassis numbers are not available. Staff adds untracked
+kart slots to each lane's available FIFO queue in **Lane Performance**. When a transponder pits, its assigned kart
+returns to the end of its original lane queue and is labeled with the team name and transponder number that last drove
+it. A waiting transponder receives the first available kart from its selected lane. The assignment is reserved while
+the team is in the box and leaves the assigned list when pit exit is detected, even if timing does not provide a kart
+slot assignment. Performance is tracked per lane slot and shown with its most recent team/transponder label; averages
+use only that slot's latest session. Any kart still assigned at session end is returned to its lane queue and its final
+completed stint is recorded.
 
 ---
 

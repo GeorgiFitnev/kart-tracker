@@ -4,6 +4,8 @@ import com.karttracker.model.Lap;
 import com.karttracker.repository.LapRepository;
 import com.karttracker.service.LapComparisonService;
 import com.karttracker.service.LiveTimingService;
+import com.karttracker.service.PitStopService;
+import com.karttracker.service.PitLapDetectionService;
 import com.karttracker.service.SseEmitterService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -15,6 +17,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/timing")
@@ -25,6 +28,8 @@ public class TimingController {
     private final SseEmitterService sseEmitterService;
     private final LiveTimingService liveTimingService;
     private final LapComparisonService lapComparisonService;
+    private final PitStopService pitStopService;
+    private final PitLapDetectionService pitLapDetectionService;
 
     /**
      * SSE stream: GET /api/timing/{sessionId}/stream
@@ -42,6 +47,9 @@ public class TimingController {
             @RequestParam(required = false) String kartNumber) {
 
         if (kartNumber != null) {
+            if (!kartNumber.isBlank()) {
+                pitLapDetectionService.detectPitLaps(sessionId, kartNumber);
+            }
             return lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber);
         }
         return lapRepository.findBySessionIdOrderByLapNumberAsc(sessionId);
@@ -58,6 +66,31 @@ public class TimingController {
         }
     }
 
+    @PutMapping("/{sessionId}/laps/{lapId}/pit")
+    public ResponseEntity<?> setLapPitFlag(
+            @PathVariable String sessionId,
+            @PathVariable Long lapId,
+            @RequestBody PitLapRequest request) {
+        Optional<Lap> lapResult = lapRepository.findById(lapId);
+        if (lapResult.isEmpty() || !sessionId.equals(lapResult.get().getSessionId())) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Lap lap = lapResult.get();
+        boolean flagChanged = lap.isPitLap() != request.pitLap();
+        boolean sourceChanged = !lap.isPitLapManuallySet() || lap.isPitLapAutoDetected();
+        if (!flagChanged && !sourceChanged) {
+            return ResponseEntity.ok(lap);
+        }
+
+        lap.setPitLap(request.pitLap());
+        lap.setPitLapAutoDetected(false);
+        lap.setPitLapManuallySet(true);
+        Lap saved = lapRepository.save(lap);
+        sseEmitterService.broadcastLap(sessionId, saved);
+        return ResponseEntity.ok(saved);
+    }
+
     /**
      * POST /api/timing/manual-lap
      * Add a manual lap (for testing without a live timing feed, or fallback entry).
@@ -72,15 +105,18 @@ public class TimingController {
         var session = activeSession.get();
         int nextLap = lapRepository.findMaxLapNumber(session.getId(), session.getKartNumber())
                 .orElse(0) + 1;
+        int lapNumber = req.lapNumber() != null ? req.lapNumber() : nextLap;
 
         Lap lap = Lap.builder()
                 .sessionId(session.getId())
                 .kartNumber(session.getKartNumber())
-                .lapNumber(req.lapNumber() != null ? req.lapNumber() : nextLap)
+                .lapNumber(lapNumber)
                 .lapTimeMs(req.lapTimeMs())
                 .timestamp(Instant.now())
                 .source(Lap.TimingSource.MANUAL)
-                .pitLap(req.pitLap() != null && req.pitLap())
+                .pitLap((req.pitLap() != null && req.pitLap())
+                        || pitStopService.isPitLap(session.getId(), session.getKartNumber(), lapNumber))
+                .pitLapManuallySet(req.pitLap() != null)
                 .build();
 
         Lap saved = lapRepository.save(lap);
@@ -121,4 +157,6 @@ public class TimingController {
             Long lapTimeMs,
             Boolean pitLap
     ) {}
+
+    public record PitLapRequest(boolean pitLap) {}
 }

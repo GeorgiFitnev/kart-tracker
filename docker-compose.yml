@@ -25,6 +25,7 @@ services:
       DB_URL: jdbc:mysql://db:3306/karttracker?serverTimezone=UTC
       DB_USERNAME: karttracker
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      KARTTRACKER_CORS_ALLOWEDORIGIN: http://localhost:8088
       KARTTRACKER_TIMING_RECORDFRAMES: ${RECORD_TIMING_FRAMES:-false}
       KARTTRACKER_TIMING_RECORDDIR: /app/data/frames
     volumes:

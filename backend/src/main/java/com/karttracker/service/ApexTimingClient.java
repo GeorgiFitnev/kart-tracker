@@ -1,18 +1,23 @@
 package com.karttracker.service;
 
 import com.karttracker.model.Lap;
+import com.karttracker.model.RaceSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -35,11 +40,22 @@ public class ApexTimingClient extends TimingWebSocketClient {
         thread.setDaemon(true);
         return thread;
     });
+    private static final ExecutorService HISTORY_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "apex-lap-history");
+        thread.setDaemon(true);
+        return thread;
+    });
     private static final Duration POLL_TIMEOUT = Duration.ofSeconds(65);
+    private static final Duration HISTORY_TIMEOUT = Duration.ofSeconds(30);
+    private static final int HISTORY_BATCH_SIZE = 30;
+    private static final int HISTORY_MAX_LAPS = 999;
     private static final long POLL_INTERVAL_MILLIS = 10_000;
     private static final long RETRY_DELAY_MILLIS = 5_000;
 
     private static final String ORIGIN = "https://www.apex-timing.com";
+    private static final String HISTORY_HOST = "https://live-data.apex-timing.com";
+    private static final String HISTORY_ENDPOINT = "/live-timing/commonv2/functions/request.php";
+    private static final URI HISTORY_URI = URI.create(HISTORY_HOST + HISTORY_ENDPOINT);
 
     @Value("${karttracker.timing.apextiming.url:}")
     private String defaultUrl;
@@ -52,8 +68,12 @@ public class ApexTimingClient extends TimingWebSocketClient {
     private final HttpClient pollHttpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .build();
+    private final HttpClient historyHttpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(10))
+            .build();
     private final AtomicBoolean polling = new AtomicBoolean(false);
     private final AtomicLong pollGeneration = new AtomicLong();
+    private final Set<String> historyRequests = ConcurrentHashMap.newKeySet();
     private volatile Future<?> pollTask;
 
     /**
@@ -99,6 +119,9 @@ public class ApexTimingClient extends TimingWebSocketClient {
     @Override
     protected FeedResult parseMessage(String message) {
         ApexFrameParser.Result result = parser.parseFrame(message);
+        if (message != null && message.lines().anyMatch(line -> line.startsWith("grid|"))) {
+            scheduleSelectedKartHistory();
+        }
         List<Lap> laps = result.laps().stream()
                 .map(p -> Lap.builder()
                         .kartNumber(p.kartNumber())
@@ -108,9 +131,121 @@ public class ApexTimingClient extends TimingWebSocketClient {
                         .build())
                 .toList();
         List<PitSignal> pit = result.pitEvents().stream()
-                .map(e -> new PitSignal(e.kartNumber(), e.entering()))
+                .map(e -> new PitSignal(
+                        e.kartNumber(), e.entering(), parser.teamNameForKart(e.kartNumber()).orElse(null)))
                 .toList();
-        return new FeedResult(laps, pit);
+        List<PitCountSignal> pitCounts = result.pitStopCounts().stream()
+                .map(count -> new PitCountSignal(count.kartNumber(), count.count()))
+                .toList();
+        return new FeedResult(laps, pit, pitCounts);
+    }
+
+    private void scheduleSelectedKartHistory() {
+        Optional<RaceSession> active = sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE);
+        if (active.isEmpty()) return;
+
+        RaceSession session = active.get();
+        if (session.getTimingSource() != Lap.TimingSource.APEX_TIMING
+                || !historyRequests.add(session.getId())) return;
+
+        Optional<ApexFrameParser.KartInfo> kart = parser.kartInfoFor(session.getKartNumber());
+        if (kart.isEmpty()) {
+            historyRequests.remove(session.getId());
+            log.warn("[APEX_TIMING] No live-grid row found for kart {}; cannot preload its lap history",
+                    session.getKartNumber());
+            return;
+        }
+
+        try {
+            HISTORY_EXECUTOR.submit(() -> {
+                try {
+                    fetchSelectedKartHistory(session, kart.get());
+                } catch (IOException | InterruptedException | IllegalArgumentException e) {
+                    historyRequests.remove(session.getId());
+                    if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                    log.warn("[APEX_TIMING] Could not preload lap history for kart {}: {}",
+                            session.getKartNumber(), e.toString());
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            historyRequests.remove(session.getId());
+            log.error("[APEX_TIMING] Could not schedule lap-history request: {}", e.toString());
+        }
+    }
+
+    private void fetchSelectedKartHistory(RaceSession session, ApexFrameParser.KartInfo kart)
+            throws IOException, InterruptedException {
+        String socketUrl = session.getTimingUrl();
+        if (socketUrl == null || socketUrl.isBlank()) socketUrl = defaultUrl;
+        if (socketUrl == null || socketUrl.isBlank()) {
+            throw new IllegalArgumentException("The ApexTiming feed URL is not configured");
+        }
+        URI socketUri = URI.create(socketUrl);
+        int statisticsPort = socketUri.getPort() - 3;
+        if (statisticsPort < 1) {
+            throw new IllegalArgumentException("The ApexTiming feed URL does not include a valid track port");
+        }
+
+        List<ApexStatisticsParser.ParsedLap> history = List.of();
+        for (int requested = HISTORY_BATCH_SIZE; requested <= HISTORY_MAX_LAPS;
+             requested = Math.min(requested + HISTORY_BATCH_SIZE, HISTORY_MAX_LAPS)) {
+            try {
+                String request = "D#-" + requested + "#D" + kart.rowId() + ".L";
+                String form = "port=" + formEncode(Integer.toString(statisticsPort))
+                        + "&request=" + formEncode(request);
+                HttpRequest httpRequest = HttpRequest.newBuilder(HISTORY_URI)
+                        .timeout(HISTORY_TIMEOUT)
+                        .header("User-Agent", "Mozilla/5.0 (compatible; KartTracker)")
+                        .header("Origin", ORIGIN)
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+                        .POST(HttpRequest.BodyPublishers.ofString(form))
+                        .build();
+
+                HttpResponse<String> response = historyHttpClient.send(
+                        httpRequest, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() != 200) {
+                    throw new IOException("ApexTiming returned HTTP " + response.statusCode());
+                }
+                if (response.body().trim().equalsIgnoreCase("error")) {
+                    throw new IOException("ApexTiming rejected the request for " + requested + " laps");
+                }
+
+                List<ApexStatisticsParser.ParsedLap> rows =
+                        ApexStatisticsParser.parseLapRows(response.body(), kart.rowId());
+                if (rows.isEmpty() && !response.body().isBlank()) {
+                    throw new IOException("ApexTiming returned no lap rows for the selected kart");
+                }
+                if (!rows.isEmpty()) history = rows;
+                if (rows.size() < requested || requested == HISTORY_MAX_LAPS) break;
+            } catch (IOException e) {
+                if (history.isEmpty()) throw e;
+                log.warn("[APEX_TIMING] Lap-history pagination stopped after {} laps: {}",
+                        history.size(), e.toString());
+                break;
+            }
+        }
+
+        if (!history.isEmpty()) {
+            ApexStatisticsParser.ParsedLap latest = history.get(history.size() - 1);
+            parser.seedLapProgressForKart(session.getKartNumber(), latest.lapNumber(), latest.lapTimeMs());
+        }
+
+        List<Lap> laps = history.stream()
+                .map(parsed -> Lap.builder()
+                        .kartNumber(session.getKartNumber())
+                        .lapNumber(parsed.lapNumber())
+                        .lapTimeMs(parsed.lapTimeMs())
+                        .categoryColor(kart.categoryColor())
+                        .build())
+                .toList();
+        processHistoricalLaps(session.getId(), laps);
+        log.info("[APEX_TIMING] Preloaded {} historical laps for kart {}",
+                laps.size(), session.getKartNumber());
+    }
+
+    private static String formEncode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private void startPolling(String target) {

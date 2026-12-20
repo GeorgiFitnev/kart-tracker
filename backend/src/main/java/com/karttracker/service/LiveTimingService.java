@@ -20,6 +20,7 @@ public class LiveTimingService {
     private final ApexTimingClient apexTimingClient;
     private final HammerTimingClient hammerTimingClient;
     private final RaceSessionRepository sessionRepository;
+    private final PitStopService pitStopService;
 
     /** Create and activate a session and connect the chosen timing source to the given URL. */
     public RaceSession startSession(String kartNumber, String sessionName,
@@ -38,6 +39,7 @@ public class LiveTimingService {
                 : null;
 
         sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE).ifPresent(s -> {
+            pitStopService.completeSessionKarts(s.getId());
             s.setStatus(RaceSession.SessionStatus.FINISHED);
             s.setFinishedAt(Instant.now());
             sessionRepository.save(s);
@@ -65,6 +67,7 @@ public class LiveTimingService {
 
     public void finishSession(String sessionId) {
         sessionRepository.findById(sessionId).ifPresent(session -> {
+            pitStopService.completeSessionKarts(sessionId);
             session.setStatus(RaceSession.SessionStatus.FINISHED);
             session.setFinishedAt(Instant.now());
             sessionRepository.save(session);

@@ -36,16 +36,21 @@ public class ApexFrameParser {
 
     public record ParsedLap(String kartNumber, int lapNumber, long lapTimeMs, String categoryColor) {}
 
+    public record KartInfo(String rowId, String categoryColor) {}
+
     /** entering = true: the kart came into the pit; false: it is back on track. */
     public record PitEvent(String kartNumber, boolean entering) {}
 
-    public record Result(List<ParsedLap> laps, List<PitEvent> pitEvents) {}
+    public record PitStopCount(String kartNumber, int count) {}
+
+    public record Result(List<ParsedLap> laps, List<PitEvent> pitEvents, List<PitStopCount> pitStopCounts) {}
 
     private static final int DEFAULT_KART_COL = 3;
     private static final int DEFAULT_LAPS_COL = -1;
     private static final int DEFAULT_STATUS_COL = 2;
     private static final int DEFAULT_TRACK_COL = 10;
     private static final int DEFAULT_TEAM_COL = -1;
+    private static final int DEFAULT_PIT_COUNT_COL = -1;
 
     private static final Pattern HEADER_CELL = Pattern.compile("data-id=\"c(\\d+)\"\\s+data-type=\"([^\"]*)\"");
     private static final Pattern GRID_CELL   = Pattern.compile("data-id=\"r(\\d+)c(\\d+)\"(?:\\s+class=\"([^\"]*)\")?[^>]*>([^<]*)<");
@@ -60,6 +65,7 @@ public class ApexFrameParser {
     private int statusCol = DEFAULT_STATUS_COL;
     private int trackCol = DEFAULT_TRACK_COL;
     private int teamCol = DEFAULT_TEAM_COL;
+    private int pitCountCol = DEFAULT_PIT_COUNT_COL;
 
     /** rowId -> (column -> value) */
     private final Map<String, Map<Integer, String>> cells = new HashMap<>();
@@ -72,6 +78,8 @@ public class ApexFrameParser {
     private boolean historicalReplay;
     /** rowId -> was the kart in the pit at the last check */
     private final Map<String, Boolean> inPit = new HashMap<>();
+    /** rowId -> last cumulative pit-stop count reported */
+    private final Map<String, Integer> pitStopCounts = new HashMap<>();
 
     public ApexFrameParser() {
         this("si", "to");
@@ -90,12 +98,14 @@ public class ApexFrameParser {
         lastLap.clear();
         lastLapTime.clear();
         inPit.clear();
+        pitStopCounts.clear();
         historicalReplay = false;
         kartCol = DEFAULT_KART_COL;
         lapsCol = DEFAULT_LAPS_COL;
         statusCol = DEFAULT_STATUS_COL;
         trackCol = DEFAULT_TRACK_COL;
         teamCol = DEFAULT_TEAM_COL;
+        pitCountCol = DEFAULT_PIT_COUNT_COL;
     }
 
     /** Laps only (kept for callers that do not care about the pit). */
@@ -107,7 +117,8 @@ public class ApexFrameParser {
     public synchronized Result parseFrame(String message) {
         List<ParsedLap> laps = new ArrayList<>();
         List<PitEvent> pit = new ArrayList<>();
-        if (message == null || message.isEmpty()) return new Result(laps, pit);
+        List<PitStopCount> pitCounts = new ArrayList<>();
+        if (message == null || message.isEmpty()) return new Result(laps, pit, pitCounts);
 
         for (String line : message.split("\\r?\\n")) {
             if (line.isEmpty()) continue;
@@ -116,10 +127,11 @@ public class ApexFrameParser {
                 cells.clear();
                 classes.clear();
                 inPit.clear();
+                pitStopCounts.clear();
                 continue;
             }
             if (line.startsWith("grid|")) {
-                loadGrid(line, pit);
+                loadGrid(line, pit, pitCounts);
                 continue;
             }
             if (line.charAt(0) != 'r') continue;
@@ -131,6 +143,7 @@ public class ApexFrameParser {
                 cells.computeIfAbsent(row, k -> new HashMap<>()).put(col, m.group(4).trim());
                 classes.computeIfAbsent(row, k -> new HashMap<>()).put(col, m.group(3));
                 if (col == statusCol || col == trackCol) checkPit(row, pit);
+                if (col == pitCountCol) checkPitStopCount(row, pitCounts);
                 continue;
             }
 
@@ -140,7 +153,7 @@ public class ApexFrameParser {
                 if (lap != null) laps.add(lap);
             }
         }
-        return new Result(laps, pit);
+        return new Result(laps, pit, pitCounts);
     }
 
     public synchronized void beginHistoricalReplay() {
@@ -163,9 +176,33 @@ public class ApexFrameParser {
         return Optional.empty();
     }
 
+    public synchronized Optional<KartInfo> kartInfoFor(String kartNumber) {
+        if (kartNumber == null || kartNumber.isBlank()) return Optional.empty();
+        for (String row : cells.keySet()) {
+            if (!kartNumber.trim().equals(cell(row, kartCol))) continue;
+            String categoryColor = cssClass(row, kartCol);
+            return Optional.of(new KartInfo(
+                    row, categoryColor == null || categoryColor.isBlank() ? null : categoryColor));
+        }
+        return Optional.empty();
+    }
+
+    public synchronized void seedLapProgressForKart(String kartNumber, int lapNumber, long lapTimeMs) {
+        if (kartNumber == null || kartNumber.isBlank() || lapNumber < 1 || lapTimeMs < 1) return;
+        for (String row : cells.keySet()) {
+            if (!kartNumber.trim().equals(cell(row, kartCol))) continue;
+            int currentLap = lastLap.getOrDefault(row, 0);
+            if (currentLap <= lapNumber) {
+                lastLap.put(row, lapNumber);
+                lastLapTime.put(row, lapTimeMs);
+            }
+            return;
+        }
+    }
+
     // ── internals ────────────────────────────────────────────────────────────
 
-    private void loadGrid(String line, List<PitEvent> pit) {
+    private void loadGrid(String line, List<PitEvent> pit, List<PitStopCount> pitCounts) {
         String[] parts = line.split("\\|", 3);   // grid | (empty) | <html>
         String html = parts.length > 2 ? parts[2] : "";
 
@@ -174,6 +211,7 @@ public class ApexFrameParser {
         statusCol = DEFAULT_STATUS_COL;
         trackCol = DEFAULT_TRACK_COL;
         teamCol = DEFAULT_TEAM_COL;
+        pitCountCol = DEFAULT_PIT_COUNT_COL;
         Matcher h = HEADER_CELL.matcher(html);
         while (h.find()) {
             int col = Integer.parseInt(h.group(1));
@@ -183,12 +221,14 @@ public class ApexFrameParser {
                 case "sta" -> statusCol = col;
                 case "otr" -> trackCol = col;
                 case "dr" -> teamCol = col;
+                case "pit" -> pitCountCol = col;
                 default -> { }
             }
         }
 
         cells.clear();
         classes.clear();
+        pitStopCounts.clear();
         Matcher c = GRID_CELL.matcher(html);
         while (c.find()) {
             int col = Integer.parseInt(c.group(2));
@@ -206,6 +246,7 @@ public class ApexFrameParser {
         // Report the pit state of every kart once
         inPit.clear();
         for (String row : cells.keySet()) {
+            checkPitStopCount(row, pitCounts);
             boolean now = computeInPit(row);
             inPit.put(row, now);
             String kart = cell(row, kartCol);
@@ -221,6 +262,17 @@ public class ApexFrameParser {
         String kart = cell(row, kartCol);
         if (kart == null || kart.isBlank()) return;
         pit.add(new PitEvent(kart.trim(), now));
+    }
+
+    private void checkPitStopCount(String row, List<PitStopCount> pitCounts) {
+        Integer count = parseNonNegativeInt(cell(row, pitCountCol));
+        if (count == null) return;
+        Integer previous = pitStopCounts.put(row, count);
+        if (previous != null && previous.equals(count)) return;
+        String kart = cell(row, kartCol);
+        if (kart != null && !kart.isBlank()) {
+            pitCounts.add(new PitStopCount(kart.trim(), count));
+        }
     }
 
     private boolean computeInPit(String row) {
@@ -262,5 +314,15 @@ public class ApexFrameParser {
     private static int toInt(String s) {
         if (s == null) return 0;
         try { return Integer.parseInt(s.trim()); } catch (NumberFormatException e) { return 0; }
+    }
+
+    private static Integer parseNonNegativeInt(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            int count = Integer.parseInt(value.trim());
+            return count >= 0 ? count : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }
