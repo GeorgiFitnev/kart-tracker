@@ -84,15 +84,17 @@ h2{font-weight:700;font-size:34px;line-height:1.1;margin-bottom:10px}
 .pv-st b{font-size:14px;font-weight:600}
 .pv-st b.g{color:var(--green)}
 .pv-live{margin-left:auto;color:var(--green);border:1px solid var(--green);background:#14532d;font-size:11px;font-weight:700;letter-spacing:.1em;padding:3px 8px;border-radius:3px}
-.pv-body{display:grid;grid-template-columns:1fr 250px}
+.pv-body{display:grid;grid-template-columns:1fr 300px}
 .pv-main{border-right:1px solid var(--line);min-width:0}
-.pv-tabs{display:flex;border-bottom:1px solid var(--line);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.pv-tabs{overflow-x:auto;white-space:nowrap;display:flex;border-bottom:1px solid var(--line);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 .pv-tabs span{padding:12px 18px;color:var(--muted)}
 .pv-tabs .on{color:var(--amber);box-shadow:inset 0 -2px 0 var(--amber)}
 .pv-tabs i{font-style:normal;background:#7f1d1d;color:#fecaca;font-size:10px;border-radius:10px;padding:1px 6px;margin-left:6px}
-.pv-head,.pv-row{display:grid;grid-template-columns:3rem 1fr 5.5rem;gap:8px;padding:6px 16px;align-items:center}
+.pv-head,.pv-row{display:grid;grid-template-columns:3rem 1fr 5.5rem 3.6rem;gap:8px;padding:6px 16px;align-items:center}
 .pv-head{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line)}
 .pv-head span:nth-child(3),.pv-row .pv-d{text-align:right}
+.pv-head span:nth-child(4){text-align:center}
+.pv-mark{font-size:10px;font-weight:600;text-align:center;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:2px 0}
 .pv-row{border-bottom:1px solid rgba(37,44,58,.5);font-size:14px}
 .pv-row.latest{background:rgba(245,166,35,.08)}
 .pv-n{color:var(--muted);text-align:right;font-size:12px}
@@ -112,13 +114,39 @@ h2{font-weight:700;font-size:34px;line-height:1.1;margin-bottom:10px}
 .pv-info div{display:flex;justify-content:space-between;gap:10px}
 .pv-info span{color:var(--muted)}
 .pv-cap{color:var(--muted);font-size:13px;margin-top:14px}
-.pv-benchmark{margin:0 16px 16px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:6px}
-.pv-benchmark h3{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
-.pv-benchmark-row{display:grid;grid-template-columns:1fr auto;gap:8px;padding:6px 0;border-bottom:1px solid rgba(37,44,58,.6);font-size:12px}
-.pv-benchmark-row:last-child{border-bottom:0}
-.pv-benchmark-row span{color:var(--muted)}
-.pv-benchmark-row b{font-weight:600}
-.pv-benchmark-row .slow{color:var(--red)}
+.pv-cmp{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.pv-cmp small{display:block;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.pv-cmp-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.pv-cmp-h strong{font-family:Rajdhani,sans-serif;font-size:19px;line-height:1.1}
+.pv-cat{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--amber);border:1px solid var(--amber);border-radius:3px;padding:2px 7px}
+.pv-sel{display:flex;gap:6px}
+.pv-sel span{font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:3px;padding:2px 10px}
+.pv-sel .on{color:#0a0c0f;background:var(--amber);border-color:var(--amber)}
+.pv-met{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.pv-met b{font-size:13px;font-weight:600;display:block;margin-top:3px}
+.pv-met b.slow{color:var(--red)}
+.pv-met b i{font-style:normal;display:block;font-size:9px;font-weight:500;color:var(--muted)}
+.pv-rows>div{display:grid;grid-template-columns:1.2rem 1fr auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:12px}
+.pv-rows em{display:block;font-style:normal;font-size:10px;color:var(--muted)}
+.pv-rows span:first-child{color:var(--muted)}
+.pv-cmp p{font-size:10px;color:var(--muted);line-height:1.4}
+.ln-assign{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+.ln-assign strong{font-size:13px;font-weight:600}
+.ln-assign small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.ln-btns{display:flex;flex-wrap:wrap;gap:8px}
+.ln-btn{font-size:11px;font-weight:600;border:1px solid currentColor;border-radius:4px;padding:6px 10px}
+.ln-btn.off{color:var(--muted);opacity:.7}
+.ln-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;padding:16px}
+.ln-card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+.ln-title{font:700 18px Rajdhani,sans-serif;letter-spacing:.04em;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.ln-title i{width:9px;height:9px;border-radius:50%}
+.ln-item{display:grid;grid-template-columns:1.4rem 1fr;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.ln-pos{color:var(--muted);font-size:12px}
+.ln-who{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600}
+.ln-tag{font-size:9px;font-weight:700;letter-spacing:.1em;color:var(--muted)}
+.ln-tag.next{color:var(--amber)}
+.ln-m{display:block;font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+.ln-empty{font-size:12px;color:var(--muted);padding:10px 0;border-top:1px solid var(--line)}
 @media (max-width:760px){.pv-body{grid-template-columns:1fr}.pv-main{border-right:0;border-bottom:1px solid var(--line)}}
 @media (max-width:860px){.hero .wrap{grid-template-columns:1fr}}
 @media (max-width:520px){
@@ -143,6 +171,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <a href="#why">Why</a>
       <a href="#features">What you get</a>
       <a href="#preview">Preview</a>
+      <a href="#lanes">Pit lines</a>
       <a href="#how">How it works</a>
     </nav>
   </div>
@@ -154,7 +183,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <div>
         <p class="eyebrow">LIVE KART PACE TRACKING FOR ENDURANCE TEAMS</p>
         <h1>Track every lap.<br><em>Know your pace.</em></h1>
-        <p class="lead">Follow your kart lap by lap, compare your latest pace with the fastest karts in your color category, and see how each stint performs by lane. Pit-stop analysis adds context without taking focus away from the race.</p>
+        <p class="lead">Follow your kart lap by lap, compare your latest pace with the fastest karts in your color category, and see how the karts waiting in your pit lines have been running. Pit stops are spotted from the live timing.</p>
         <div class="cta">
           <a class="btn primary" href="#how">See how it works</a>
           <a class="btn ghost" href="#features">What you get</a>
@@ -173,7 +202,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
           <div>
             <div class="lbl">Top 3 · latest lap avg</div>
             <div class="big">1:01.800</div>
-            <ul><li>Kart 24 · 1:01.600</li><li>Kart 18 · 1:01.800</li><li>Kart 09 · 1:02.000</li></ul>
+            <ul><li>#7 · 1:01.600</li><li>#18 · 1:01.800</li><li>#9 · 1:02.000</li></ul>
           </div>
           <div class="dl slower"><small>Δ</small>+0.300<small>slower</small></div>
         </div>
@@ -185,10 +214,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <section id="why">
     <div class="wrap">
       <h2>Know where your pace stands.</h2>
-      <p class="sub">Track how your kart is running, see how it compares with others in the same color category, and understand how pace changes across stints.</p>
+      <p class="sub">Track how your kart is running, see how it compares with others in your color category, and check how the waiting karts have performed before you take one.</p>
       <div class="grid">
         <p class="q">How does our latest lap compare with the fastest karts in our category?</p>
-        <p class="q">Which lane is delivering the strongest stint pace?</p>
+        <p class="q">Which waiting kart has been running well, and which line is it in?</p>
         <p class="q">Are we getting quicker or slower as the race goes on?</p>
       </div>
     </div>
@@ -197,14 +226,14 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <section id="features">
     <div class="wrap">
       <h2>What you get</h2>
-      <p class="sub">Live lap pace, category benchmarks, lane-by-lane stint results, and pit analysis for your race.</p>
+      <p class="sub">Live lap pace, category benchmarks, facts about the karts waiting in your pit lines, and pit analysis for your race.</p>
       <div class="grid">
-        <article class="feat"><span class="n">01</span><h3>Live lap-by-lap pace</h3><p>Follow your latest laps as they arrive, with your average and best lap tracked through the race.</p></article>
+        <article class="feat"><span class="n">01</span><h3>Live lap-by-lap pace</h3><p>Follow your latest laps as they arrive, with your average and best lap tracked through the race. Joining mid-race? With Apex Timing, your kart’s earlier laps are loaded too.</p></article>
         <article class="feat"><span class="n">02</span><h3>Compare your category pace</h3><p>See your latest lap against the average latest lap of the fastest 3, 5, or 10 other karts sharing your color-coded category.</p></article>
-        <article class="feat"><span class="n">03</span><h3>Track pace by lane</h3><p>When the kart enters the box, the manager assigns its completed stint to a lane. Compare average lap time and average laps per stint for each configured lane.</p></article>
-        <article class="feat"><span class="n">04</span><h3>Understand each pit stop</h3><p>Review lap averages before and after a stop, see the pace difference, and leave the out-lap out of the comparison.</p></article>
+        <article class="feat"><span class="n">03</span><h3>Know which kart you’re getting</h3><p>Karts wait in pit lines. For each one you see who drove it last, its average lap time and its laps per stint, and you decide which line to take the next kart from.</p></article>
+        <article class="feat"><span class="n">04</span><h3>Pit stops spotted for you</h3><p>Pit entries and exits come from the live timing. See your time in the box and your lap averages before and after each stop. Pit laps and the out-lap stay out of the averages, and you can mark or unmark any lap yourself.</p></article>
         <article class="feat"><span class="n">05</span><h3>Live race overview</h3><p>See your lap ticker, best lap, lap-time chart, pit status, and recent analysis together on the pit wall.</p></article>
-        <article class="feat"><span class="n">06</span><h3>Configure your lanes</h3><p>Set one to three reusable lane names to match your team’s setup. Blue, Green, and Red are ready by default.</p></article>
+        <article class="feat"><span class="n">06</span><h3>Set up your pit lines</h3><p>Name up to three pit lines to match your venue, with Blue, Green, and Red ready by default, and add the karts waiting in each line.</p></article>
       </div>
     </div>
   </section>
@@ -212,46 +241,85 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
   <section id="preview">
     <div class="wrap">
       <h2>Your kart’s pace at a glance</h2>
-      <p class="sub">Track your own laps, compare with the fastest recent laps in your color category, and keep stint and pit-stop performance in view.</p>
-      <div class="pv" role="img" aria-label="Illustrative KartTracker dashboard with live laps, category pace comparison, and pit status. Example numbers.">
+      <p class="sub">Your laps, the fastest laps in your color category, and your pit status on one screen.</p>
+      <div class="pv" role="img" aria-label="Illustrative KartTracker screen: live laps with each lap's gap to the average, pit status, and a pace comparison against the three fastest karts in the same color category. Example numbers.">
         <div class="pv-strip">
           <svg width="34" height="27" viewBox="0 12 120 96" aria-hidden="true"><path d="M42 24H78A36 36 0 0 1 78 96H42A36 36 0 0 1 42 24Z" fill="none" stroke="#f5a623" stroke-width="9" stroke-linejoin="round"/><path d="M60 19V29" stroke="#0a0c0f" stroke-width="4"/><path d="M46 82H74" stroke="#ef4444" stroke-width="5" stroke-linecap="round"/><circle cx="78" cy="24" r="7.5" fill="#f4f1ea" stroke="#0a0c0f" stroke-width="3"/></svg>
-          <div class="pv-st"><small>Kart</small><b style="color:#f5a623">#24</b></div>
+          <div class="pv-st"><small>Transponder</small><b style="color:#f5a623">#24</b></div>
           <div class="pv-st"><small>Laps</small><b>39</b></div>
           <div class="pv-st"><small>Best lap</small><b class="g">1:01.058</b></div>
           <div class="pv-st"><small>Avg lap</small><b>1:02.300</b></div>
           <div class="pv-st"><small>Pit stops</small><b>2</b></div>
+          <div class="pv-st"><small>Source</small><b>APEX TIMING</b></div>
           <span class="pv-live">● LIVE</span>
         </div>
         <div class="pv-body">
           <div class="pv-main">
-            <div class="pv-tabs"><span class="on">Live laps</span><span>Pit analysis<i>2</i></span><span>Pace comparison</span></div>
-            <div class="pv-head"><span>Lap</span><span>Time</span><span>Δ avg</span></div>
-<div class="pv-row"><span class="pv-n">33</span><span class="pv-t">1:01.900</span><span class="pv-d dn">−0.400</span></div>
-<div class="pv-row"><span class="pv-n">34</span><span class="pv-t">1:02.100</span><span class="pv-d dn">−0.200</span></div>
-<div class="pv-row"><span class="pv-n">35</span><span class="pv-t">1:02.000</span><span class="pv-d dn">−0.300</span></div>
-<div class="pv-row"><span class="pv-n">36</span><span class="pv-t">1:01.700</span><span class="pv-d dn">−0.600</span></div>
-<div class="pv-row"><span class="pv-n">37</span><span class="pv-t">1:02.200</span><span class="pv-d dn">−0.100</span></div>
-<div class="pv-row"><span class="pv-n">38</span><span class="pv-t">1:02.400</span><span class="pv-d up">+0.100</span></div>
-<div class="pv-row"><span class="pv-n">39</span><span class="pv-t">1:02.000</span><span class="pv-d dn">−0.300</span></div>
-<div class="pv-row"><span class="pv-n">40</span><span class="pv-t">1:01.800</span><span class="pv-d dn">−0.500</span></div>
-<div class="pv-row latest"><span class="pv-n">41</span><span class="pv-t">1:02.100</span><span class="pv-d dn">−0.200</span></div>
-            <div class="pv-chart"><p>Lap times · pit stops marked</p><svg viewBox="0 0 400 90" width="100%" aria-hidden="true"><line x1="6" y1="84" x2="394" y2="84" stroke="#252c3a"/><line x1="132.1" y1="6" x2="132.1" y2="84" stroke="#ef4444" stroke-width="1" stroke-dasharray="3 3"/><circle cx="132.1" cy="8" r="3" fill="#ef4444"/><line x1="297.0" y1="6" x2="297.0" y2="84" stroke="#ef4444" stroke-width="1" stroke-dasharray="3 3"/><circle cx="297.0" cy="8" r="3" fill="#ef4444"/><polyline points="6.0,36.7 15.7,50.6 25.4,56.1 35.1,58.9 44.8,57.9 54.5,61.6 64.2,59.8 73.9,62.6 83.6,60.7 93.3,63.5 103.0,61.6 112.7,58.9 122.4,59.8" fill="none" stroke="#f5a623" stroke-width="1.6" stroke-linejoin="round"/><polyline points="141.8,17.2 151.5,57.9 161.2,60.7 170.9,62.6 180.6,59.8 190.3,61.6 200.0,58.9 209.7,63.5 219.4,60.7 229.1,57.9 238.8,59.8 248.5,62.6 258.2,58.9 267.9,56.1 277.6,59.8 287.3,63.5" fill="none" stroke="#f5a623" stroke-width="1.6" stroke-linejoin="round"/><polyline points="306.7,17.2 316.4,64.4 326.1,62.6 335.8,63.5 345.5,66.3 355.2,61.6 364.9,59.8 374.6,63.5 384.3,65.4 394.0,62.6" fill="none" stroke="#f5a623" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
-            <div class="pv-benchmark">
-              <h3>Fastest latest laps · same color category</h3>
-              <div class="pv-benchmark-row"><span>Your latest lap · #24</span><b>1:02.100</b></div>
-              <div class="pv-benchmark-row"><span>Top 3 average</span><b>1:01.800</b></div>
-              <div class="pv-benchmark-row"><span>Difference</span><b class="slow">+0.300 · slower</b></div>
-            </div>
+            <div class="pv-tabs"><span class="on">Live laps</span><span>Pit analysis<i>2</i></span><span>Lane performance</span><span>Lane settings</span></div>
+            <div class="pv-head"><span>Lap</span><span>Time</span><span>Δ avg</span><span>Pit</span></div>
+            <div class="pv-row"><span class="pv-n">33</span><span class="pv-t">1:01.900</span><span class="pv-d dn">−0.400</span><span class="pv-mark">Mark</span></div>
+            <div class="pv-row"><span class="pv-n">34</span><span class="pv-t">1:02.100</span><span class="pv-d dn">−0.200</span><span class="pv-mark">Mark</span></div>
+            <div class="pv-row"><span class="pv-n">35</span><span class="pv-t">1:02.000</span><span class="pv-d dn">−0.300</span><span class="pv-mark">Mark</span></div>
+            <div class="pv-row"><span class="pv-n">36</span><span class="pv-t">1:01.700</span><span class="pv-d dn">−0.600</span><span class="pv-mark">Mark</span></div>
+            <div class="pv-row"><span class="pv-n">37</span><span class="pv-t">1:02.200</span><span class="pv-d dn">−0.100</span><span class="pv-mark">Mark</span></div>
+            <div class="pv-row"><span class="pv-n">38</span><span class="pv-t">1:02.400</span><span class="pv-d up">+0.100</span><span class="pv-mark">Mark</span></div>
+            <div class="pv-row"><span class="pv-n">39</span><span class="pv-t">1:02.000</span><span class="pv-d dn">−0.300</span><span class="pv-mark">Mark</span></div>
+            <div class="pv-row"><span class="pv-n">40</span><span class="pv-t">1:01.800</span><span class="pv-d dn">−0.500</span><span class="pv-mark">Mark</span></div>
+            <div class="pv-row latest"><span class="pv-n">41</span><span class="pv-t">1:02.100</span><span class="pv-d dn">−0.200</span><span class="pv-mark">Mark</span></div>
           </div>
           <div class="pv-side">
             <h3>Pit status</h3>
             <div class="pv-pit"><div><i></i>ON TRACK</div><p>Pit entries and exits are taken from the live timing.</p></div>
             <div class="pv-info">
               <div><span>Session</span><b>3H Endurance</b></div>
-              <div><span>Kart</span><b>#24</b></div>
+              <div><span>Transponder</span><b>#24</b></div>
               <div><span>Total pit stops</span><b>2</b></div>
             </div>
+            <div class="pv-cmp">
+              <div class="pv-cmp-h"><div><small>Live pace</small><strong>Pace comparison</strong></div><span class="pv-cat">PRO</span></div>
+              <div class="pv-sel"><span class="on">3</span><span>5</span><span>10</span></div>
+              <div class="pv-met">
+                <div><small>Your latest lap</small><b>1:02.100</b></div>
+                <div><small>Top 3 average</small><b>1:01.800</b></div>
+                <div><small>Difference</small><b class="slow">+0.300<i>slower</i></b></div>
+              </div>
+              <div class="pv-rows"><small>Fastest competitors</small>
+                <div><span>1</span><span>#7<em>Team Alpha</em></span><b>1:01.600</b></div>
+                <div><span>2</span><span>#18<em>Team Bravo</em></span><b>1:01.800</b></div>
+                <div><span>3</span><span>#9<em>Team Charlie</em></span><b>1:02.000</b></div>
+              </div>
+              <p>Positive difference means slower than the group average.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="pv-cap">Illustrative example, not real race data.</p>
+    </div>
+  </section>
+
+  <section id="lanes">
+    <div class="wrap">
+      <h2>Choose the next kart with facts</h2>
+      <p class="sub">When your team pits, you take the next kart from one of the pit lines. KartTracker keeps each line’s first-in, first-out queue and shows how every waiting kart has been running, so you know what you are getting and which line to take it from.</p>
+      <div class="pv" role="img" aria-label="Illustrative pit lines: Blue and Green each list waiting karts with who drove them last, average lap time and laps per stint; Red has no karts waiting. Example numbers.">
+        <div class="ln-assign">
+          <div><strong>Transponder #24 is in the box</strong><small>Pick the line to take the next kart from</small></div>
+          <div class="ln-btns"><span class="ln-btn" style="color:#3b82f6">Assign from Blue</span><span class="ln-btn" style="color:#22c55e">Assign from Green</span><span class="ln-btn off">Assign from Red (empty)</span></div>
+        </div>
+        <div class="ln-grid">
+          <div class="ln-card">
+            <div class="ln-title"><i style="background:#3b82f6"></i>Blue line</div>
+            <div class="ln-item"><span class="ln-pos">1</span><div><div class="ln-who"><span>Last driven by Team Alpha (#7)</span><span class="ln-tag next">NEXT</span></div><span class="ln-m">Avg lap 1:02.540 · 24.3 laps/stint<br>Latest session · 3 stints</span></div></div>
+            <div class="ln-item"><span class="ln-pos">2</span><div><div class="ln-who"><span>Last driven by Team Bravo (#18)</span><span class="ln-tag">WAITING</span></div><span class="ln-m">Avg lap 1:02.980 · 22.8 laps/stint<br>Latest session · 2 stints</span></div></div>
+          </div>
+          <div class="ln-card">
+            <div class="ln-title"><i style="background:#22c55e"></i>Green line</div>
+            <div class="ln-item"><span class="ln-pos">1</span><div><div class="ln-who"><span>Last driven by Team Charlie (#9)</span><span class="ln-tag next">NEXT</span></div><span class="ln-m">Avg lap 1:02.210 · 25.1 laps/stint<br>Latest session · 3 stints</span></div></div>
+            <div class="ln-item"><span class="ln-pos">2</span><div><div class="ln-who"><span>No previous driver recorded</span><span class="ln-tag">WAITING</span></div><span class="ln-m">No completed stint history yet</span></div></div>
+          </div>
+          <div class="ln-card">
+            <div class="ln-title"><i style="background:#ef4444"></i>Red line</div>
+            <div class="ln-empty">No karts waiting in this line</div>
           </div>
         </div>
       </div>
@@ -264,12 +332,12 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <h2>How it works</h2>
       <p class="sub">Connect once, then use live data to track and compare pace throughout the race.</p>
       <div class="grid steps">
-        <article class="feat"><span class="n">1</span><h3>Connect your kart</h3><p>Enter your kart number and connect to an Apex Timing or HammerTiming live session.</p></article>
+        <article class="feat"><span class="n">1</span><h3>Connect your team</h3><p>Enter your transponder number, the one your team has in the live timing, and connect to an Apex Timing or HammerTiming session.</p></article>
         <article class="feat"><span class="n">2</span><h3>Follow every lap</h3><p>See your latest lap, average pace, and best lap update as the race progresses.</p></article>
         <article class="feat"><span class="n">3</span><h3>Benchmark your category</h3><p>Compare your latest lap with the fastest 3, 5, or 10 latest laps sharing your kart’s color category.</p></article>
-        <article class="feat"><span class="n">4</span><h3>Review each stint</h3><p>Assign a lane when the kart enters the box, then compare lane averages and review pace before and after the stop.</p></article>
+        <article class="feat"><span class="n">4</span><h3>Take the next kart</h3><p>When you pit, choose which line to take the next kart from. KartTracker records the swap and shows your pace before and after the stop.</p></article>
       </div>
-      <p class="note" style="margin-top:28px"><strong>Comparison support:</strong> Apex Timing and HammerTiming category comparisons require category data from the live feed. Manual laps support your kart’s own pace tracking.</p>
+      <p class="note" style="margin-top:28px"><strong>Comparison support:</strong> category comparison needs category data from the live feed. Some HammerTiming races have categories switched off; then only the comparison is unavailable, and lap tracking and pit detection still work. Manual laps support your own pace tracking.</p>
     </div>
   </section>
 </main>
