@@ -19,6 +19,7 @@ public class PitLapDetectionService {
     private static final int MAX_NEIGHBOR_DISTANCE = 6;
     private static final int MIN_REFERENCE_LAPS = 4;
     private static final long MIN_SHORT_LAP_GAP_MS = 10_000;
+    private static final long MIN_LONG_PIT_LAP_TIME_MS = 120_000;
 
     private final LapRepository lapRepository;
     private final SseEmitterService sseEmitterService;
@@ -33,13 +34,21 @@ public class PitLapDetectionService {
             }
 
             List<Long> referenceTimes = surroundingLapTimes(laps, index);
-            if (referenceTimes.size() < MIN_REFERENCE_LAPS) {
+            boolean enoughReferences = referenceTimes.size() >= MIN_REFERENCE_LAPS;
+            boolean canRecheckPreviousAutoDetection =
+                    lap.isPitLap() && lap.isPitLapAutoDetected() && referenceTimes.size() >= 2;
+            if (!enoughReferences && !canRecheckPreviousAutoDetection) {
                 continue;
             }
 
             long baselineMs = median(referenceTimes);
-            boolean detected = baselineMs - lap.getLapTimeMs() >= MIN_SHORT_LAP_GAP_MS
+            boolean longPitLap = enoughReferences
+                    && lap.getLapTimeMs() > MIN_LONG_PIT_LAP_TIME_MS
+                    && lap.getLapTimeMs() >= baselineMs + baselineMs / 2;
+            boolean shortPitLap = enoughReferences
+                    && baselineMs - lap.getLapTimeMs() >= MIN_SHORT_LAP_GAP_MS
                     && lap.getLapTimeMs() * 10 <= baselineMs * 9;
+            boolean detected = longPitLap || shortPitLap;
             if (detected == lap.isPitLap() && detected == lap.isPitLapAutoDetected()) {
                 continue;
             }
@@ -68,7 +77,7 @@ public class PitLapDetectionService {
                 continue;
             }
             Lap neighbor = laps.get(neighborIndex);
-            if (neighbor.isPitLap()) {
+            if (neighbor.isPitLap() && !neighbor.isPitLapAutoDetected()) {
                 continue;
             }
             times.add(neighbor.getLapTimeMs());
