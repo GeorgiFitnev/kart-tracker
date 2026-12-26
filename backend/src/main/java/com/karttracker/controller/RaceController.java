@@ -5,6 +5,7 @@ import com.karttracker.model.RaceSession;
 import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.TimingSourceDetector;
+import com.karttracker.service.RaceSetupService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +20,7 @@ public class RaceController {
 
     private final LiveTimingService liveTimingService;
     private final RaceSessionRepository sessionRepository;
+    private final RaceSetupService raceSetupService;
 
     @GetMapping
     public List<RaceSession> listSessions() {
@@ -48,6 +50,9 @@ public class RaceController {
                     req.sessionName(),
                     req.timingUrl()
             );
+            if (req.raceDurationHours() != null) {
+                raceSetupService.initialize(session.getId(), req.raceDurationHours());
+            }
             return ResponseEntity.ok(session);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", String.valueOf(e.getMessage())));
@@ -64,6 +69,7 @@ public class RaceController {
             String kartNumber,
             String sessionName,
             String timingSource,
-            String timingUrl
+            String timingUrl,
+            Integer raceDurationHours
     ) {}
 }

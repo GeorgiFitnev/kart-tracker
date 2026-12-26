@@ -1,0 +1,520 @@
+{
+  "schemaVersion": 1,
+  "regulation": {
+    "title": "Регламент за сезон 2025",
+    "version": "3",
+    "date": "2025-06",
+    "organizer": "Karting Events Bulgaria",
+    "language": "bg",
+    "note": "Transcribed by hand from the PDF; every value carries a section reference (§ = numbered rule in the PDF). The organizer may change the regulation before a race start (last line of the PDF) and publishes a per-race bulletin: values must stay editable."
+  },
+  "notes": [
+    "null = this regulation gives no limit/rule for that case (not 'unknown').",
+    "Max stint is per race duration and applies to ALL categories. Only the FIRST stint limit differs by category (4h and longer). 3h has no first-stint rule.",
+    "Stint length is measured from the Pit Out line to the Pit In line (§13c/§14f). Pit time is measured until the Pit Out line (§22d).",
+    "12h table of minimum driving time lists 2-6 drivers (6 = no limit); 7 drivers is allowed (§6b) but not listed, treated as no limit.",
+    "12h and 24h have no maximum total driving time per driver; 3h has no per-driver limit at all; 3-8h have no minimum.",
+    "The 'Sprint' race of the 3+6+Sprint weekend is not covered by this document.",
+    "Rain: no direction change; one direction, stated in the race bulletin (§3e). Start behind the Safety Kart if wet (§3e-ii)."
+  ],
+  "categories": {
+    "SILVER": {
+      "changeDriverEveryStop": true,
+      "changeKartEveryStop": true,
+      "ref": "§11b"
+    },
+    "GOLD": {
+      "changeDriverEveryStop": false,
+      "maxConsecutiveStintsPerDriver": 2,
+      "changeKartEveryStop": true,
+      "ref": "§11c"
+    },
+    "PRO": {
+      "changeDriverEveryStop": false,
+      "maxConsecutiveStintsPerDriver": 2,
+      "changeKartEveryStop": true,
+      "ref": "§11c"
+    },
+    "_note": "PRO/GOLD: after the first of two consecutive stints only the kart is changed; after the second both kart and driver (§11c)."
+  },
+  "closedPitCommon": {
+    "closedWhen": [
+      "cones at the pit entrance",
+      "official 'pit closed' message in Live Timing",
+      "Safety Kart/Car on track: closes without warning and stays closed 5 more minutes counted from the moment the leader crosses the start/finish line after the Safety Kart returned to the pit",
+      "first/last minutes of the race and the direction-change window (per race, above)"
+    ],
+    "safetyCarExtraClosedMinutes": 5,
+    "enteringWhileClosedPenaltyLaps": 3,
+    "ref": "§16, §20l"
+  },
+  "tracks": [
+    {
+      "id": "haskovo",
+      "name": "Haskovo",
+      "minPitSeconds": 135
+    },
+    {
+      "id": "vratsa",
+      "name": "Vratsa",
+      "minPitSeconds": 150
+    },
+    {
+      "id": "kyustendil",
+      "name": "Pautalia - Kyustendil",
+      "minPitSeconds": 135
+    },
+    {
+      "id": "slovakia",
+      "name": "Slovak Karting Center",
+      "minPitSeconds": 165
+    },
+    {
+      "id": "serres",
+      "name": "Serres",
+      "minPitSeconds": 150,
+      "note": "2025 event postponed"
+    }
+  ],
+  "penalties": {
+    "ref": "§20",
+    "stintBelowMinimum": "10 s per started minute missing (§20h)",
+    "stintAboveMaximum": [
+      {
+        "overByMinutes": "0:01-2:00",
+        "penalty": "20 s"
+      },
+      {
+        "overByMinutes": "from 2:01",
+        "penalty": "1 lap"
+      }
+    ],
+    "pitBelowMinimumTime": [
+      {
+        "shortBySeconds": "0.001-5.000",
+        "penalty": "15 s"
+      },
+      {
+        "shortBySeconds": "5.001-15.000",
+        "penalty": "1 lap"
+      },
+      {
+        "shortBySeconds": "from 15.001",
+        "penalty": "3 laps"
+      }
+    ],
+    "eachMissingMandatoryPitStop": "5 laps",
+    "enteringClosedPit": "3 laps",
+    "driverUnderWeight": [
+      {
+        "kg": "84.00-84.99",
+        "penalty": "20 s"
+      },
+      {
+        "kg": "82.00-83.99",
+        "penalty": "1 lap"
+      },
+      {
+        "kg": "below 82.00",
+        "penalty": "2 laps"
+      }
+    ]
+  },
+  "strategySheet": {
+    "source": "last page of the PDF",
+    "rows": 36,
+    "columns": [
+      "Stint",
+      "Start",
+      "End",
+      "Driver",
+      "Stint length",
+      "Number of pit stops",
+      "Total time on track"
+    ]
+  },
+  "races": [
+    {
+      "durationHours": 3,
+      "qualifyingMinutes": 15,
+      "qualifyingDriverAndKartChanges": 1,
+      "drivers": {
+        "min": 2,
+        "max": 5,
+        "minAgeYears": 12
+      },
+      "mandatoryPitStops": {
+        "PRO": 9,
+        "GOLD": 10,
+        "SILVER": 11
+      },
+      "stintMinutes": {
+        "max": 25,
+        "min": 0,
+        "firstStintMax": null
+      },
+      "closedPit": {
+        "closedFirstMinutes": 10,
+        "closedLastMinutes": 10,
+        "directionChange": {
+          "closedMinutesBeforeMiddle": 5,
+          "closedMinutesAfterRestart": 5,
+          "middleOfRace": "durationHours / 2",
+          "restartMoment": "leader crosses the start/finish line after the Safety Kart/Car has returned to the pit"
+        }
+      },
+      "driverTotalMinutes": {
+        "min": null,
+        "max": null
+      },
+      "_refs": {
+        "qualifying": "§3c",
+        "driversCount": "§6",
+        "mandatoryPitStops": "§10",
+        "qualifyingChanges": "§11a",
+        "stintMin": "§13",
+        "stintMax": "§14",
+        "firstStint": "§15",
+        "closedPit": "§16",
+        "driverMin": "§17",
+        "driverMax": "§18"
+      }
+    },
+    {
+      "durationHours": 4,
+      "qualifyingMinutes": 15,
+      "qualifyingDriverAndKartChanges": 1,
+      "drivers": {
+        "min": 2,
+        "max": 5,
+        "minAgeYears": 12
+      },
+      "mandatoryPitStops": {
+        "PRO": 8,
+        "GOLD": 10,
+        "SILVER": 11
+      },
+      "stintMinutes": {
+        "max": 40,
+        "min": 0,
+        "firstStintMax": {
+          "PRO": 40,
+          "GOLD": 35,
+          "SILVER": 30
+        }
+      },
+      "closedPit": {
+        "closedFirstMinutes": 10,
+        "closedLastMinutes": 10,
+        "directionChange": {
+          "closedMinutesBeforeMiddle": 5,
+          "closedMinutesAfterRestart": 5,
+          "middleOfRace": "durationHours / 2",
+          "restartMoment": "leader crosses the start/finish line after the Safety Kart/Car has returned to the pit"
+        }
+      },
+      "driverTotalMinutes": {
+        "min": null,
+        "max": {
+          "2": 150,
+          "3": 105,
+          "4": 75,
+          "5": 60
+        }
+      },
+      "_refs": {
+        "qualifying": "§3c",
+        "driversCount": "§6",
+        "mandatoryPitStops": "§10",
+        "qualifyingChanges": "§11a",
+        "stintMin": "§13",
+        "stintMax": "§14",
+        "firstStint": "§15",
+        "closedPit": "§16",
+        "driverMin": "§17",
+        "driverMax": "§18"
+      }
+    },
+    {
+      "durationHours": 6,
+      "qualifyingMinutes": 20,
+      "qualifyingDriverAndKartChanges": 1,
+      "drivers": {
+        "min": 2,
+        "max": 5,
+        "minAgeYears": 12
+      },
+      "mandatoryPitStops": {
+        "PRO": 13,
+        "GOLD": 15,
+        "SILVER": 16
+      },
+      "stintMinutes": {
+        "max": 40,
+        "min": 0,
+        "firstStintMax": {
+          "PRO": 40,
+          "GOLD": 35,
+          "SILVER": 30
+        }
+      },
+      "closedPit": {
+        "closedFirstMinutes": 10,
+        "closedLastMinutes": 10,
+        "directionChange": {
+          "closedMinutesBeforeMiddle": 5,
+          "closedMinutesAfterRestart": 5,
+          "middleOfRace": "durationHours / 2",
+          "restartMoment": "leader crosses the start/finish line after the Safety Kart/Car has returned to the pit"
+        }
+      },
+      "driverTotalMinutes": {
+        "min": null,
+        "max": {
+          "2": 195,
+          "3": 135,
+          "4": 90,
+          "5": 75
+        }
+      },
+      "_refs": {
+        "qualifying": "§3c",
+        "driversCount": "§6",
+        "mandatoryPitStops": "§10",
+        "qualifyingChanges": "§11a",
+        "stintMin": "§13",
+        "stintMax": "§14",
+        "firstStint": "§15",
+        "closedPit": "§16",
+        "driverMin": "§17",
+        "driverMax": "§18"
+      }
+    },
+    {
+      "durationHours": 7,
+      "qualifyingMinutes": 20,
+      "qualifyingDriverAndKartChanges": 1,
+      "drivers": {
+        "min": 2,
+        "max": 5,
+        "minAgeYears": 12
+      },
+      "mandatoryPitStops": {
+        "PRO": 15,
+        "GOLD": 17,
+        "SILVER": 18
+      },
+      "stintMinutes": {
+        "max": 45,
+        "min": 0,
+        "firstStintMax": {
+          "PRO": 45,
+          "GOLD": 40,
+          "SILVER": 35
+        }
+      },
+      "closedPit": {
+        "closedFirstMinutes": 10,
+        "closedLastMinutes": 10,
+        "directionChange": {
+          "closedMinutesBeforeMiddle": 5,
+          "closedMinutesAfterRestart": 5,
+          "middleOfRace": "durationHours / 2",
+          "restartMoment": "leader crosses the start/finish line after the Safety Kart/Car has returned to the pit"
+        }
+      },
+      "driverTotalMinutes": {
+        "min": null,
+        "max": {
+          "2": 240,
+          "3": 165,
+          "4": 135,
+          "5": 105
+        }
+      },
+      "_refs": {
+        "qualifying": "§3c",
+        "driversCount": "§6",
+        "mandatoryPitStops": "§10",
+        "qualifyingChanges": "§11a",
+        "stintMin": "§13",
+        "stintMax": "§14",
+        "firstStint": "§15",
+        "closedPit": "§16",
+        "driverMin": "§17",
+        "driverMax": "§18"
+      }
+    },
+    {
+      "durationHours": 8,
+      "qualifyingMinutes": 20,
+      "qualifyingDriverAndKartChanges": 1,
+      "drivers": {
+        "min": 2,
+        "max": 5,
+        "minAgeYears": 12
+      },
+      "mandatoryPitStops": {
+        "PRO": 16,
+        "GOLD": 18,
+        "SILVER": 19
+      },
+      "stintMinutes": {
+        "max": 45,
+        "min": 0,
+        "firstStintMax": {
+          "PRO": 45,
+          "GOLD": 40,
+          "SILVER": 35
+        }
+      },
+      "closedPit": {
+        "closedFirstMinutes": 10,
+        "closedLastMinutes": 10,
+        "directionChange": {
+          "closedMinutesBeforeMiddle": 5,
+          "closedMinutesAfterRestart": 5,
+          "middleOfRace": "durationHours / 2",
+          "restartMoment": "leader crosses the start/finish line after the Safety Kart/Car has returned to the pit"
+        }
+      },
+      "driverTotalMinutes": {
+        "min": null,
+        "max": {
+          "2": 300,
+          "3": 210,
+          "4": 150,
+          "5": 120
+        }
+      },
+      "_refs": {
+        "qualifying": "§3c",
+        "driversCount": "§6",
+        "mandatoryPitStops": "§10",
+        "qualifyingChanges": "§11a",
+        "stintMin": "§13",
+        "stintMax": "§14",
+        "firstStint": "§15",
+        "closedPit": "§16",
+        "driverMin": "§17",
+        "driverMax": "§18"
+      }
+    },
+    {
+      "durationHours": 12,
+      "qualifyingMinutes": 30,
+      "qualifyingDriverAndKartChanges": 2,
+      "drivers": {
+        "min": 2,
+        "max": 7,
+        "minAgeYears": 12
+      },
+      "mandatoryPitStops": {
+        "PRO": 17,
+        "GOLD": 19,
+        "SILVER": 20
+      },
+      "stintMinutes": {
+        "max": 60,
+        "min": 10,
+        "firstStintMax": {
+          "PRO": 60,
+          "GOLD": 50,
+          "SILVER": 40
+        }
+      },
+      "closedPit": {
+        "closedFirstMinutes": 15,
+        "closedLastMinutes": 15,
+        "directionChange": {
+          "closedMinutesBeforeMiddle": 10,
+          "closedMinutesAfterRestart": 10,
+          "middleOfRace": "durationHours / 2",
+          "restartMoment": "leader crosses the start/finish line after the Safety Kart/Car has returned to the pit"
+        }
+      },
+      "driverTotalMinutes": {
+        "min": {
+          "2": 270,
+          "3": 180,
+          "4": 150,
+          "5": 120,
+          "6": 0,
+          "7": 0
+        },
+        "max": null
+      },
+      "_refs": {
+        "qualifying": "§3c",
+        "driversCount": "§6",
+        "mandatoryPitStops": "§10",
+        "qualifyingChanges": "§11a",
+        "stintMin": "§13",
+        "stintMax": "§14",
+        "firstStint": "§15",
+        "closedPit": "§16",
+        "driverMin": "§17",
+        "driverMax": "§18"
+      }
+    },
+    {
+      "durationHours": 24,
+      "qualifyingMinutes": 60,
+      "qualifyingDriverAndKartChanges": 2,
+      "drivers": {
+        "min": 2,
+        "max": 9,
+        "minAgeYears": 12
+      },
+      "mandatoryPitStops": {
+        "PRO": 30,
+        "GOLD": 33,
+        "SILVER": 35
+      },
+      "stintMinutes": {
+        "max": 70,
+        "min": 10,
+        "firstStintMax": {
+          "PRO": 70,
+          "GOLD": 60,
+          "SILVER": 50
+        }
+      },
+      "closedPit": {
+        "closedFirstMinutes": 15,
+        "closedLastMinutes": 15,
+        "directionChange": {
+          "closedMinutesBeforeMiddle": 10,
+          "closedMinutesAfterRestart": 10,
+          "middleOfRace": "durationHours / 2",
+          "restartMoment": "leader crosses the start/finish line after the Safety Kart/Car has returned to the pit"
+        }
+      },
+      "driverTotalMinutes": {
+        "min": {
+          "2": 600,
+          "3": 360,
+          "4": 270,
+          "5": 180,
+          "6": 120,
+          "7": 30,
+          "8": 30,
+          "9": 30
+        },
+        "max": null
+      },
+      "_refs": {
+        "qualifying": "§3c",
+        "driversCount": "§6",
+        "mandatoryPitStops": "§10",
+        "qualifyingChanges": "§11a",
+        "stintMin": "§13",
+        "stintMax": "§14",
+        "firstStint": "§15",
+        "closedPit": "§16",
+        "driverMin": "§17",
+        "driverMax": "§18"
+      }
+    }
+  ]
+}

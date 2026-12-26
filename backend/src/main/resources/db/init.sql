@@ -77,3 +77,14 @@ CREATE TABLE IF NOT EXISTS lane_karts (
     INDEX idx_lane_karts_session_lane (session_id, lane_name),
     INDEX idx_lane_karts_tracking (session_id, kart_number)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS race_setups (
+    session_id VARCHAR(255) NOT NULL,
+    duration_hours INT NOT NULL,
+    blueprint_id VARCHAR(255) NOT NULL,
+    category_overrides_json LONGTEXT NOT NULL,
+    track_id VARCHAR(255),
+    PRIMARY KEY (session_id),
+    CONSTRAINT fk_race_setup_session FOREIGN KEY (session_id)
+        REFERENCES race_sessions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
