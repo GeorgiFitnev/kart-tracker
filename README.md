@@ -47,6 +47,9 @@ karttracker/
 
 ### 1. Pick the timing source
 
+The start screen requires only a **Live timing link**. KartTracker detects Apex Timing or
+HammerTiming from the link automatically. Unsupported providers are rejected.
+
 In the start form choose the source and paste the **Timing URL**.
 
 - **ApexTiming**: every track has its own socket port (e.g. 8013 for `lemans-karting2`). Enter just the port,

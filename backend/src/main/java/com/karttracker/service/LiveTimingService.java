@@ -23,6 +23,12 @@ public class LiveTimingService {
     private final PitStopService pitStopService;
     private final LaneQueueService laneQueueService;
 
+    /** Start a session from a provider link; provider detection is authoritative in the backend. */
+    public RaceSession startSession(String kartNumber, String sessionName, String timingUrl) {
+        Lap.TimingSource timingSource = TimingSourceDetector.detect(timingUrl);
+        return startSession(kartNumber, sessionName, timingSource, timingUrl);
+    }
+
     /** Create and activate a session and connect the chosen timing source to the given URL. */
     public RaceSession startSession(String kartNumber, String sessionName,
                                     Lap.TimingSource timingSource, String timingUrl) {

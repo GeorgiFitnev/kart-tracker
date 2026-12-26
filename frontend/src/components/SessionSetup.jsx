@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import styles from './SessionSetup.module.css'
 import { LaneSettings } from './LaneSettings'
+import { detectTimingProvider } from '../utils/timing'
 
 export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
   const [kartNumber,   setKartNumber]   = useState('')
   const [sessionName,  setSessionName]  = useState('')
-  const [timingSource, setTimingSource] = useState('APEX_TIMING')
   const [timingUrl,    setTimingUrl]    = useState('')
   const [loading,      setLoading]      = useState(false)
   const [error,        setError]        = useState(null)
   const [showLaneSettings, setShowLaneSettings] = useState(false)
+  const timingProvider = detectTimingProvider(timingUrl)
 
   async function handleStart(e) {
     e.preventDefault()
@@ -20,7 +21,6 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
       await onStart(
         kartNumber.trim(),
         sessionName.trim() || `Session — Transponder #${kartNumber}`,
-        timingSource,
         timingUrl.trim()
       )
     } catch (err) {
@@ -75,33 +75,20 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
           </div>
 
           <div className={styles.field}>
-            <label>Timing Source</label>
-            <select value={timingSource} onChange={e => setTimingSource(e.target.value)}>
-              <option value="APEX_TIMING">ApexTiming</option>
-              <option value="HAMMER_TIMING">HammerTiming</option>
-              <option value="MANUAL">Manual entry</option>
-            </select>
+            <label>Live timing link</label>
+            <input
+              type="url"
+              value={timingUrl}
+              onChange={e => setTimingUrl(e.target.value)}
+              placeholder="https://live.hammertiming.com/track?session=… or wss://live-data.apex-timing.com:PORT/"
+              required
+            />
+            {timingProvider === 'APEX_TIMING' && <small>Apex Timing detected</small>}
+            {timingProvider === 'HAMMER_TIMING' && <small>HammerTiming detected</small>}
+            {timingUrl.trim() && !timingProvider && (
+              <small>Unsupported timing link. Use an Apex Timing or HammerTiming live link.</small>
+            )}
           </div>
-
-          {timingSource !== 'MANUAL' && (
-            <div className={styles.field}>
-              <label>Timing feed</label>
-              <input
-                type="text"
-                value={timingUrl}
-                onChange={e => setTimingUrl(e.target.value)}
-                placeholder={timingSource === 'HAMMER_TIMING'
-                  ? 'https://live.hammertiming.com/track?session=…'
-                  : '8013  ·  wss://…  ·  live-timing link'}
-                required
-              />
-              <small>
-                {timingSource === 'HAMMER_TIMING'
-                  ? 'Paste the HammerTiming live session page URL, including its ?session=… value.'
-                  : 'A port (e.g. 8013), a full wss:// URL, or the live-timing page link — the port is then looked up automatically. Apex uses a different port per track.'}
-              </small>
-            </div>
-          )}
 
           {error && <div className={styles.error}>{error}</div>}
 

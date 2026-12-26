@@ -4,6 +4,7 @@ import com.karttracker.model.Lap;
 import com.karttracker.model.RaceSession;
 import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.service.LiveTimingService;
+import com.karttracker.service.TimingSourceDetector;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -40,18 +41,11 @@ public class RaceController {
 
     @PostMapping("/start")
     public ResponseEntity<?> startSession(@RequestBody StartSessionRequest req) {
-        Lap.TimingSource source;
         try {
-            source = Lap.TimingSource.valueOf(req.timingSource().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
-        }
-
-        try {
+            TimingSourceDetector.detect(req.timingUrl());
             RaceSession session = liveTimingService.startSession(
                     req.kartNumber(),
                     req.sessionName(),
-                    source,
                     req.timingUrl()
             );
             return ResponseEntity.ok(session);
