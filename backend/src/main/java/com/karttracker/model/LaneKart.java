@@ -20,8 +20,11 @@ public class LaneKart {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "kart_number", nullable = false, unique = true, length = 40)
+    @Column(name = "kart_number", nullable = false, length = 40)
     private String trackingKey;
+
+    @Column(name = "session_id")
+    private String sessionId;
 
     @Column(nullable = false, length = 40)
     private String laneName;

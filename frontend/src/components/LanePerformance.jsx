@@ -23,11 +23,7 @@ export function LanePerformance({
   const [removingKartId, setRemovingKartId] = useState(null)
   const [error, setError] = useState('')
 
-  const laneNames = [...new Set([
-    ...lanes,
-    ...pitStops.map(stop => stop.laneName).filter(Boolean),
-    ...laneKarts.map(kart => kart.laneName).filter(Boolean),
-  ])]
+  const laneNames = lanes
   const waitingStops = pitStops.filter(stop =>
     stop.exitTime == null && !stop.assignedLaneKartId && !stop.assignedPhysicalKartNumber)
   const performanceByKart = new Map(kartPerformance.map(performance => [performance.laneKartId, performance]))

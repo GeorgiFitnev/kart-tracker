@@ -228,7 +228,13 @@ public class PitStopService {
     }
 
     public List<KartPerformanceDto> getLatestKartPerformance() {
-        List<PitStop> allStops = pitStopRepository.findAllBySessionCreatedAtDescending();
+        return getLatestKartPerformance(null);
+    }
+
+    public List<KartPerformanceDto> getLatestKartPerformance(String sessionId) {
+        List<PitStop> allStops = sessionId == null
+                ? pitStopRepository.findAllBySessionCreatedAtDescending()
+                : pitStopRepository.findBySessionIdOrderByEntryTimeAsc(sessionId);
         Map<Long, String> latestSessionByKart = new HashMap<>();
         for (PitStop stop : allStops) {
             Long laneKartId = completedLaneKartId(stop);
@@ -297,7 +303,34 @@ public class PitStopService {
             throw new IllegalStateException("A lane kart is already assigned to this transponder");
         }
 
-        var physicalKart = laneQueueService.assignNextKart(requestedLane);
+        if (pitStop.getCompletedLaneKartId() == null && pitStop.getCompletedPhysicalKartNumber() == null
+                && pitStopRepository.findFirstBySessionIdAndKartNumberOrderByEntryTimeDesc(
+                        sessionId, pitStop.getKartNumber()).filter(
+                        stop -> !stop.getId().equals(pitStop.getId())
+                                && (stop.getAssignedLaneKartId() != null
+                                || stop.getAssignedPhysicalKartNumber() != null)).isEmpty()) {
+            var initialKart = laneQueueService.createInitialReturnedKart(
+                    sessionId, requestedLane, pitStop.getTeamName(), pitStop.getKartNumber());
+            pitStop.setCompletedLaneKartId(initialKart.id());
+            pitStop.setCompletedKartTeamName(pitStop.getTeamName());
+            pitStop.setCompletedKartTransponderNumber(pitStop.getKartNumber());
+            pitStop.setCompletedPhysicalKartLaneName(initialKart.laneName());
+
+            int entryLap = pitStop.getEntryLapNumber();
+            List<Lap> completedStint = lapRepository.findStintLaps(
+                            sessionId, pitStop.getKartNumber(), 0, entryLap).stream()
+                    .filter(lap -> !lap.isPitLap())
+                    .filter(lap -> !Objects.equals(lap.getLapNumber(), entryLap))
+                    .toList();
+            long averageLapMs = Math.round(completedStint.stream()
+                    .mapToLong(Lap::getLapTimeMs)
+                    .average()
+                    .orElse(0));
+            pitStop.setStintAvgLapMs(averageLapMs > 0 ? averageLapMs : null);
+            pitStop.setStintLapCount(completedStint.size());
+        }
+
+        var physicalKart = laneQueueService.assignNextKart(sessionId, requestedLane);
         pitStop.setLaneName(physicalKart.laneName());
         pitStop.setAssignedLaneKartId(physicalKart.id());
         pitStop.setAssignedLaneKartTeamName(physicalKart.lastTeamName());

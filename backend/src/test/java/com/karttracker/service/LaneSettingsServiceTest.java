@@ -2,6 +2,8 @@ package com.karttracker.service;
 
 import com.karttracker.model.LaneSetting;
 import com.karttracker.repository.LaneSettingRepository;
+import com.karttracker.repository.LaneKartRepository;
+import com.karttracker.repository.PitStopRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -20,6 +22,12 @@ class LaneSettingsServiceTest {
 
     @Mock
     private LaneSettingRepository laneSettingRepository;
+
+    @Mock
+    private LaneKartRepository laneKartRepository;
+
+    @Mock
+    private PitStopRepository pitStopRepository;
 
     @InjectMocks
     private LaneSettingsService laneSettingsService;
