@@ -33,6 +33,9 @@ class LiveTimingServiceTest {
     @Mock
     private PitStopService pitStopService;
 
+    @Mock
+    private LaneQueueService laneQueueService;
+
     @InjectMocks
     private LiveTimingService liveTimingService;
 

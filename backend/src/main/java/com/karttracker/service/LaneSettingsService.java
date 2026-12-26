@@ -2,6 +2,10 @@ package com.karttracker.service;
 
 import com.karttracker.model.LaneSetting;
 import com.karttracker.repository.LaneSettingRepository;
+import com.karttracker.repository.LaneKartRepository;
+import com.karttracker.repository.PitStopRepository;
+import com.karttracker.model.LaneKart;
+import com.karttracker.model.PitStop;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +22,8 @@ public class LaneSettingsService {
     private static final List<String> DEFAULT_LANES = List.of("Blue", "Green", "Red");
 
     private final LaneSettingRepository laneSettingRepository;
+    private final LaneKartRepository laneKartRepository;
+    private final PitStopRepository pitStopRepository;
 
     @Transactional(readOnly = true)
     public List<String> getLaneNames() {
@@ -44,6 +50,45 @@ public class LaneSettingsService {
             if (!normalizedNames.add(name.toLowerCase(Locale.ROOT))) {
                 throw new IllegalArgumentException("Lane names must be unique");
             }
+        }
+
+        List<LaneSetting> previous = laneSettingRepository.findAllByOrderBySortOrderAsc();
+        List<String> previousNames = previous.isEmpty()
+                ? DEFAULT_LANES
+                : previous.stream().map(LaneSetting::getName).toList();
+
+        for (int index = names.size(); index < previousNames.size(); index++) {
+            String removedName = previousNames.get(index);
+            boolean assignedInBox = laneKartRepository.findAll().stream()
+                    .anyMatch(kart -> !kart.isAvailable() && kart.isInBox()
+                            && removedName.equalsIgnoreCase(kart.getLaneName()));
+            if (assignedInBox) {
+                throw new IllegalStateException("Cannot remove lane with karts assigned to a transponder");
+            }
+            laneKartRepository.findAll().stream()
+                    .filter(kart -> removedName.equalsIgnoreCase(kart.getLaneName()) && kart.isAvailable())
+                    .forEach(laneKartRepository::delete);
+        }
+
+        for (LaneKart kart : laneKartRepository.findAll()) {
+            for (int index = 0; index < previousNames.size() && index < names.size(); index++) {
+                if (previousNames.get(index).equalsIgnoreCase(kart.getLaneName())) {
+                    kart.setLaneName(names.get(index));
+                    laneKartRepository.save(kart);
+                    break;
+                }
+            }
+        }
+        for (PitStop stop : pitStopRepository.findAll()) {
+            for (int index = 0; index < previousNames.size() && index < names.size(); index++) {
+                if (previousNames.get(index).equalsIgnoreCase(stop.getLaneName())) {
+                    stop.setLaneName(names.get(index));
+                }
+                if (previousNames.get(index).equalsIgnoreCase(stop.getCompletedPhysicalKartLaneName())) {
+                    stop.setCompletedPhysicalKartLaneName(names.get(index));
+                }
+            }
+            pitStopRepository.save(stop);
         }
 
         laneSettingRepository.deleteAllInBatch();

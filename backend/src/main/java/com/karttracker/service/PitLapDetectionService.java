@@ -36,12 +36,12 @@ public class PitLapDetectionService {
             List<Long> referenceTimes = surroundingLapTimes(laps, index);
             boolean enoughReferences = referenceTimes.size() >= MIN_REFERENCE_LAPS;
             boolean canRecheckPreviousAutoDetection =
-                    lap.isPitLap() && lap.isPitLapAutoDetected() && referenceTimes.size() >= 2;
+                    lap.isPitLap() && lap.isPitLapAutoDetected();
             if (!enoughReferences && !canRecheckPreviousAutoDetection) {
                 continue;
             }
 
-            long baselineMs = median(referenceTimes);
+            long baselineMs = enoughReferences ? median(referenceTimes) : 0;
             boolean longPitLap = enoughReferences
                     && lap.getLapTimeMs() > MIN_LONG_PIT_LAP_TIME_MS
                     && lap.getLapTimeMs() >= baselineMs + baselineMs / 2;
@@ -77,7 +77,7 @@ public class PitLapDetectionService {
                 continue;
             }
             Lap neighbor = laps.get(neighborIndex);
-            if (neighbor.isPitLap() && !neighbor.isPitLapAutoDetected()) {
+            if (neighbor.isPitLap()) {
                 continue;
             }
             times.add(neighbor.getLapTimeMs());

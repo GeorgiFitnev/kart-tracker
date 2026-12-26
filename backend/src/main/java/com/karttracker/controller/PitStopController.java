@@ -81,7 +81,10 @@ public class PitStopController {
 
     @GetMapping("/performance/latest")
     public List<KartPerformanceDto> getLatestKartPerformance() {
-        return pitStopService.getLatestKartPerformance();
+        RaceSession active = liveTimingService.getActiveSession().orElse(null);
+        return active == null
+                ? List.of()
+                : pitStopService.getLatestKartPerformance(active.getId());
     }
 
     /** GET /api/pit/{sessionId}/windows?kartNumber=42 — all analysis windows */

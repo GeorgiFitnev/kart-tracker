@@ -33,6 +33,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Base class for the live timing WebSocket clients.
@@ -42,6 +43,8 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @Slf4j
 public abstract class TimingWebSocketClient {
+
+    private static final ConcurrentHashMap<String, Object> LAP_SAVE_LOCKS = new ConcurrentHashMap<>();
 
     private static final ScheduledExecutorService KEEP_ALIVE_EXECUTOR =
             Executors.newSingleThreadScheduledExecutor(task -> {
@@ -313,36 +316,40 @@ public abstract class TimingWebSocketClient {
                 lap.setPitLapAutoDetected(false);
                 lap.setPitLapManuallySet(false);
             }
-            Optional<Lap> existing = lapRepository.findBySessionIdAndKartNumberAndLapNumber(
-                    session.getId(), lap.getKartNumber(), lap.getLapNumber());
             Lap saved;
-            if (existing.isPresent()) {
-                Lap stored = existing.get();
-                if (!historicalReplay || stored.getSource() != getSource()) {
-                    if (!lap.isPitLap() || (stored.isPitLap() && !stored.isPitLapAutoDetected())) continue;
-                    stored.setPitLap(true);
-                    stored.setPitLapAutoDetected(false);
-                    stored.setPitLapManuallySet(false);
-                } else {
-                    boolean eventConfirmsAutoFlag = lap.isPitLap() && stored.isPitLapAutoDetected();
-                    if (Objects.equals(stored.getLapTimeMs(), lap.getLapTimeMs())
-                            && Objects.equals(stored.getCategoryColor(), lap.getCategoryColor())
-                            && (stored.isPitLap() || !lap.isPitLap())
-                            && !eventConfirmsAutoFlag) continue;
-                    stored.setLapTimeMs(lap.getLapTimeMs());
-                    stored.setCategoryColor(lap.getCategoryColor());
-                    if (lap.isPitLap()) {
+            String lapKey = session.getId() + "\u001f" + lap.getKartNumber() + "\u001f" + lap.getLapNumber();
+            Object lapLock = LAP_SAVE_LOCKS.computeIfAbsent(lapKey, ignored -> new Object());
+            synchronized (lapLock) {
+                Optional<Lap> existing = lapRepository.findBySessionIdAndKartNumberAndLapNumber(
+                        session.getId(), lap.getKartNumber(), lap.getLapNumber());
+                if (existing.isPresent()) {
+                    Lap stored = existing.get();
+                    if (!historicalReplay || stored.getSource() != getSource()) {
+                        if (!lap.isPitLap() || (stored.isPitLap() && !stored.isPitLapAutoDetected())) continue;
                         stored.setPitLap(true);
                         stored.setPitLapAutoDetected(false);
                         stored.setPitLapManuallySet(false);
+                    } else {
+                        boolean eventConfirmsAutoFlag = lap.isPitLap() && stored.isPitLapAutoDetected();
+                        if (Objects.equals(stored.getLapTimeMs(), lap.getLapTimeMs())
+                                && Objects.equals(stored.getCategoryColor(), lap.getCategoryColor())
+                                && (stored.isPitLap() || !lap.isPitLap())
+                                && !eventConfirmsAutoFlag) continue;
+                        stored.setLapTimeMs(lap.getLapTimeMs());
+                        stored.setCategoryColor(lap.getCategoryColor());
+                        if (lap.isPitLap()) {
+                            stored.setPitLap(true);
+                            stored.setPitLapAutoDetected(false);
+                            stored.setPitLapManuallySet(false);
+                        }
                     }
+                    saved = lapRepository.save(stored);
+                } else {
+                    lap.setSessionId(session.getId());
+                    lap.setTimestamp(Instant.now());
+                    lap.setSource(getSource());
+                    saved = lapRepository.save(lap);
                 }
-                saved = lapRepository.save(stored);
-            } else {
-                lap.setSessionId(session.getId());
-                lap.setTimestamp(Instant.now());
-                lap.setSource(getSource());
-                saved = lapRepository.save(lap);
             }
 
             log.info("[{}] Lap saved: kart={} lap={} time={}",

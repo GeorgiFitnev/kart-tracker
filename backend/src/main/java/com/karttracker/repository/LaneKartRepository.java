@@ -14,8 +14,17 @@ public interface LaneKartRepository extends JpaRepository<LaneKart, Long> {
 
     List<LaneKart> findAllByAvailableTrueOrInBoxTrueOrderByLaneNameAscQueuedAtAscIdAsc();
 
+    List<LaneKart> findBySessionIdAndAvailableTrueOrderByLaneNameAscQueuedAtAscIdAsc(String sessionId);
+    List<LaneKart> findBySessionIdAndInBoxTrueOrderByLaneNameAscQueuedAtAscIdAsc(String sessionId);
+    List<LaneKart> findBySessionIdAndLaneNameIgnoreCase(String sessionId, String laneName);
+
     Optional<LaneKart> findByTrackingKey(String trackingKey);
+    Optional<LaneKart> findBySessionIdAndTrackingKey(String sessionId, String trackingKey);
+    Optional<LaneKart> findByIdAndSessionId(Long id, String sessionId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<LaneKart> findFirstByLaneNameIgnoreCaseAndAvailableTrueOrderByQueuedAtAscIdAsc(String laneName);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<LaneKart> findFirstBySessionIdAndLaneNameIgnoreCaseAndAvailableTrueOrderByQueuedAtAscIdAsc(
+            String sessionId, String laneName);
 }

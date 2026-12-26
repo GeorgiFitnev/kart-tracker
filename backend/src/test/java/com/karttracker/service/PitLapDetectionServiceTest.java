@@ -133,6 +133,29 @@ class PitLapDetectionServiceTest {
     }
 
     @Test
+    void autoDetectedPitLapsAreNotUsedAsReferencePace() {
+        List<Lap> laps = List.of(
+                lap(1, 45_000),
+                lap(2, 46_000),
+                lap(3, 500_000),
+                lap(4, 44_000),
+                lap(5, 45_000),
+                lap(6, 46_000),
+                lap(7, 44_000),
+                lap(8, 45_000),
+                lap(9, 46_000));
+        laps.get(2).setPitLap(true);
+        laps.get(2).setPitLapAutoDetected(true);
+        when(lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc("session", "8"))
+                .thenReturn(laps);
+
+        detector.detectPitLaps("session", "8");
+
+        assertTrue(laps.get(2).isPitLap());
+        assertTrue(laps.get(2).isPitLapAutoDetected());
+    }
+
+    @Test
     void respectsManualUnmarkForLapsOverTwoMinutes() {
         List<Lap> laps = List.of(
                 lap(1, 45_000),

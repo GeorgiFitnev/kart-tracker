@@ -190,7 +190,9 @@ class PitStopServiceTest {
                 .build();
 
         when(pitStopRepository.findById(2L)).thenReturn(Optional.of(currentStop));
-        when(laneQueueService.assignNextKart("Blue"))
+        when(laneQueueService.createInitialReturnedKart("session", "Blue", null, "42"))
+                .thenReturn(new LaneQueueKartDto(3L, null, "42", "Blue", true, true, Instant.now()));
+        when(laneQueueService.assignNextKart("session", "Blue"))
                 .thenReturn(new LaneQueueKartDto(1L, "Team Blue", "7", "Blue", false, true, Instant.now()));
         when(pitStopRepository.save(currentStop)).thenReturn(currentStop);
 
@@ -200,7 +202,7 @@ class PitStopServiceTest {
         assertEquals(1L, result.getAssignedLaneKartId());
         assertEquals("Team Blue", result.getAssignedLaneKartTeamName());
         assertEquals("7", result.getAssignedLaneKartTransponderNumber());
-        verify(laneQueueService).assignNextKart("Blue");
+        verify(laneQueueService).assignNextKart("session", "Blue");
     }
 
     @Test
@@ -214,7 +216,9 @@ class PitStopServiceTest {
                 .build();
 
         when(pitStopRepository.findById(1L)).thenReturn(Optional.of(currentStop));
-        when(laneQueueService.assignNextKart("Red"))
+        when(laneQueueService.createInitialReturnedKart("session", "Red", null, "42"))
+                .thenReturn(new LaneQueueKartDto(3L, null, "42", "Red", true, true, Instant.now()));
+        when(laneQueueService.assignNextKart("session", "Red"))
                 .thenReturn(new LaneQueueKartDto(2L, "Team Red", "9", "Red", false, true, Instant.now()));
         when(pitStopRepository.save(currentStop)).thenReturn(currentStop);
 

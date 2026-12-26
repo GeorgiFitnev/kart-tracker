@@ -27,9 +27,12 @@ CREATE TABLE IF NOT EXISTS laps (
     source VARCHAR(255) NOT NULL,
     category_color VARCHAR(64),
     pit_lap BOOLEAN NOT NULL,
+    pit_lap_auto_detected BOOLEAN NOT NULL DEFAULT FALSE,
+    pit_lap_manually_set BOOLEAN NOT NULL DEFAULT FALSE,
     session_id VARCHAR(255) NOT NULL,
     PRIMARY KEY (id),
-    INDEX idx_laps_session_kart_lap (session_id, kart_number, lap_number)
+    INDEX idx_laps_session_kart_lap (session_id, kart_number, lap_number),
+    CONSTRAINT uk_laps_session_kart_lap UNIQUE (session_id, kart_number, lap_number)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS pit_stops (
@@ -58,4 +61,19 @@ CREATE TABLE IF NOT EXISTS lane_settings (
     sort_order INT NOT NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_lane_settings_name UNIQUE (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lane_karts (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    kart_number VARCHAR(40) NOT NULL,
+    session_id VARCHAR(255),
+    lane_name VARCHAR(40) NOT NULL,
+    last_team_name VARCHAR(120),
+    last_transponder_number VARCHAR(40),
+    available BOOLEAN NOT NULL,
+    in_box BOOLEAN NOT NULL,
+    queued_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (id),
+    INDEX idx_lane_karts_session_lane (session_id, lane_name),
+    INDEX idx_lane_karts_tracking (session_id, kart_number)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

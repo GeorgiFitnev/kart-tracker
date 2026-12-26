@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { SessionsAPI, TimingAPI, PitAPI, LaneAPI } from '../services/api'
 import { useSSE } from './useSSE'
+import { dedupeLaps, mergeLaps } from '../utils/laps'
 
 export function useRaceData() {
   const [session, setSession]       = useState(null)
@@ -61,7 +62,7 @@ export function useRaceData() {
           PitAPI.getStops(active.id, active.kartNumber),
           PitAPI.getStops(active.id),
         ])
-        setLaps(lapsData || [])
+        setLaps(dedupeLaps(lapsData || []))
         setPitStops(stopsData || [])
         setAllPitStops(allStopsData || [])
 
@@ -125,15 +126,7 @@ export function useRaceData() {
 
   useSSE(session?.id, {
     onLap: (lap) => {
-      setLaps(prev => {
-        const existingIndex = lap.id == null ? -1 : prev.findIndex(l => l.id === lap.id)
-        if (existingIndex >= 0) {
-          const updated = [...prev]
-          updated[existingIndex] = lap
-          return updated.sort((a, b) => a.lapNumber - b.lapNumber)
-        }
-        return [...prev, lap].sort((a, b) => a.lapNumber - b.lapNumber)
-      })
+      setLaps(prev => mergeLaps(prev, lap))
       refreshLapComparison()
       // New laps change the "after the stop" averages, so refresh them
       if (session && pitStops.length > 0) {
@@ -239,8 +232,9 @@ export function useRaceData() {
   const saveLaneNames = useCallback(async (names) => {
     const savedNames = await LaneAPI.save(names)
     setLaneNames(savedNames)
+    await refreshLaneQueue()
     return savedNames
-  }, [])
+  }, [refreshLaneQueue])
 
   const addManualLap = useCallback(async (lapTimeMs) => {
     return TimingAPI.addManualLap({ lapTimeMs })

@@ -21,6 +21,7 @@ public class LiveTimingService {
     private final HammerTimingClient hammerTimingClient;
     private final RaceSessionRepository sessionRepository;
     private final PitStopService pitStopService;
+    private final LaneQueueService laneQueueService;
 
     /** Create and activate a session and connect the chosen timing source to the given URL. */
     public RaceSession startSession(String kartNumber, String sessionName,
@@ -59,6 +60,7 @@ public class LiveTimingService {
                 .startedAt(Instant.now())
                 .build();
         sessionRepository.save(session);
+        laneQueueService.resetForSession(session.getId());
 
         connectSource(session);
         log.info("Started session {} for kart {} via {}", session.getId(), kartNumber, timingSource);

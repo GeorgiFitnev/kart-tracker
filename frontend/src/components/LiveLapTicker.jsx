@@ -37,7 +37,7 @@ export function LiveLapTicker({ laps, bestLapMs, avgLapMs, onPitLapChange }) {
 
           return (
             <div
-              key={lap.id ?? i}
+              key={`${lap.kartNumber ?? lap.id ?? 'lap'}-${lap.lapNumber}`}
               className={`${styles.row}
                 ${isBest ? styles.best : ''}
                 ${isPit  ? styles.pit  : ''}
