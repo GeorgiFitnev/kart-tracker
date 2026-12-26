@@ -26,6 +26,9 @@ public class LaneKart {
     @Column(name = "session_id")
     private String sessionId;
 
+    @Column(name = "account_id")
+    private String accountId;
+
     @Column(nullable = false, length = 40)
     private String laneName;
 

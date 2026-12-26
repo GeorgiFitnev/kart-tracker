@@ -4,6 +4,7 @@ import com.karttracker.dto.LaneQueueKartDto;
 import com.karttracker.service.LaneQueueService;
 import com.karttracker.service.LaneSettingsService;
 import com.karttracker.repository.RaceSessionRepository;
+import com.karttracker.config.AuthFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -21,43 +22,54 @@ public class LaneSettingsController {
     private final RaceSessionRepository raceSessionRepository;
 
     @GetMapping
-    public List<String> getLaneNames() {
-        return laneSettingsService.getLaneNames();
+    public List<String> getLaneNames(
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        return laneSettingsService.getLaneNames(accountId);
     }
 
     @PutMapping
-    public ResponseEntity<?> replaceLaneNames(@RequestBody LaneSettingsRequest request) {
+    public ResponseEntity<?> replaceLaneNames(
+            @RequestBody LaneSettingsRequest request,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
         try {
-            return ResponseEntity.ok(laneSettingsService.replaceLaneNames(request.lanes()));
+            return ResponseEntity.ok(laneSettingsService.replaceLaneNames(accountId, request.lanes()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
     @GetMapping("/queue")
-    public List<LaneQueueKartDto> getQueueKarts() {
-        return raceSessionRepository.findByStatus(com.karttracker.model.RaceSession.SessionStatus.ACTIVE)
-                .map(session -> laneQueueService.getQueueKarts(session.getId()))
-                .orElseGet(List::of);
+    public List<LaneQueueKartDto> getQueueKarts(
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        String sessionId = raceSessionRepository
+                .findByOwnerIdAndStatus(accountId, com.karttracker.model.RaceSession.SessionStatus.ACTIVE)
+                .map(session -> session.getId()).orElse(null);
+        return laneQueueService.getQueueKartsForAccount(accountId, sessionId);
     }
 
     @PostMapping("/queue")
-    public ResponseEntity<?> addKartToQueue(@RequestBody LaneKartRequest request) {
+    public ResponseEntity<?> addKartToQueue(
+            @RequestBody LaneKartRequest request,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
         try {
-            var session = raceSessionRepository.findByStatus(com.karttracker.model.RaceSession.SessionStatus.ACTIVE);
-            if (session.isPresent()) {
-                return ResponseEntity.ok(laneQueueService.addKart(session.get().getId(), request.laneName()));
-            }
-            return ResponseEntity.ok(laneQueueService.addKart(request.laneName()));
+            String sessionId = raceSessionRepository
+                    .findByOwnerIdAndStatus(accountId, com.karttracker.model.RaceSession.SessionStatus.ACTIVE)
+                    .map(session -> session.getId()).orElse(null);
+            return ResponseEntity.ok(laneQueueService.addKartForAccount(accountId, sessionId, request.laneName()));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
     @DeleteMapping("/queue/{id}")
-    public ResponseEntity<?> removeKartFromQueue(@PathVariable Long id) {
+    public ResponseEntity<?> removeKartFromQueue(
+            @PathVariable Long id,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
         try {
-            laneQueueService.removeAvailableKart(id);
+            String sessionId = raceSessionRepository
+                    .findByOwnerIdAndStatus(accountId, com.karttracker.model.RaceSession.SessionStatus.ACTIVE)
+                    .map(session -> session.getId()).orElse(null);
+            laneQueueService.removeAvailableKart(id, accountId, sessionId);
             return ResponseEntity.noContent().build();
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));

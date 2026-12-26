@@ -20,6 +20,10 @@ public class RaceSession {
     @Id
     private String id;
 
+    @JsonIgnore
+    @Column(name = "owner_id")
+    private String ownerId;
+
     @Column(nullable = false)
     private String name;
 

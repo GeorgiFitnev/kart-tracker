@@ -4,7 +4,7 @@ import { LaneSettings } from './LaneSettings'
 import { detectTimingProvider } from '../utils/timing'
 import { RaceAPI } from '../services/api'
 
-export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
+export function SessionSetup({ onStart, laneNames, onSaveLaneNames, account, onLogout, authError }) {
   const [kartNumber,   setKartNumber]   = useState('')
   const [sessionName,  setSessionName]  = useState('')
   const [timingUrl,    setTimingUrl]    = useState('')
@@ -60,6 +60,13 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
           </div>
           <p>Endurance race management</p>
         </div>
+        {account && (
+          <div className={styles.accountBar}>
+            <span>{account.email}</span>
+            <button type="button" onClick={onLogout}>Sign out</button>
+          </div>
+        )}
+        {authError && <div className={styles.error} role="alert">{authError}</div>}
 
         <form onSubmit={handleStart} className={styles.form}>
           <div className={styles.field}>

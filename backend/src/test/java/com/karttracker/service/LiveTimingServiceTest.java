@@ -3,6 +3,8 @@ package com.karttracker.service;
 import com.karttracker.model.Lap;
 import com.karttracker.model.RaceSession;
 import com.karttracker.repository.RaceSessionRepository;
+import com.karttracker.repository.AccountRepository;
+import com.karttracker.model.Account;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -17,6 +19,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 @ExtendWith(MockitoExtension.class)
 class LiveTimingServiceTest {
@@ -29,6 +32,9 @@ class LiveTimingServiceTest {
 
     @Mock
     private RaceSessionRepository sessionRepository;
+
+    @Mock
+    private AccountRepository accountRepository;
 
     @Mock
     private PitStopService pitStopService;
@@ -87,6 +93,28 @@ class LiveTimingServiceTest {
 
         assertEquals(pageUrl, session.getTimingUrl());
         verify(hammerTimingClient).connect(pageUrl);
+    }
+
+    @Test
+    void startingASessionOnlyFinishesThatOwnersPreviousSession() {
+        RaceSession ownersSession = RaceSession.builder()
+                .id("owners-session")
+                .ownerId("owner-1")
+                .status(RaceSession.SessionStatus.ACTIVE)
+                .build();
+        when(sessionRepository.findAllByOwnerIdAndStatus(
+                "owner-1", RaceSession.SessionStatus.ACTIVE)).thenReturn(java.util.List.of(ownersSession));
+        when(accountRepository.findByIdForUpdate("owner-1"))
+                .thenReturn(Optional.of(Account.builder().id("owner-1").build()));
+        when(sessionRepository.save(any(RaceSession.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        RaceSession started = liveTimingService.startSession(
+                "owner-1", "42", "Race", Lap.TimingSource.MANUAL, null);
+
+        assertEquals(RaceSession.SessionStatus.FINISHED, ownersSession.getStatus());
+        assertEquals("owner-1", started.getOwnerId());
+        assertNotEquals(ownersSession.getId(), started.getId());
+        verify(sessionRepository).save(ownersSession);
     }
 
     @Test

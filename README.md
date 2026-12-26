@@ -96,6 +96,10 @@ requests to the backend. MySQL is not published to the host; its data is stored 
 volume. On first startup, MySQL initializes the schema from
 [`init.sql`](backend/src/main/resources/db/init.sql).
 
+Create an account or sign in before starting a race. Email addresses are unique, and each account has
+its own sessions, lane settings, and live timing feed; starting another race only ends that account's
+previous active race.
+
 Useful commands:
 
 ```bash

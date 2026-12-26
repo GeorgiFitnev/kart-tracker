@@ -88,6 +88,7 @@ public abstract class TimingWebSocketClient {
     private String recordDir;
 
     private final HttpClient httpClient = HttpClient.newHttpClient();
+    private volatile String sessionId;
     private volatile WebSocket webSocket;
     private volatile ScheduledFuture<?> keepAliveTask;
     private final AtomicBoolean connected = new AtomicBoolean(false);
@@ -165,6 +166,14 @@ public abstract class TimingWebSocketClient {
 
     public boolean isConnected() {
         return connected.get();
+    }
+
+    public final void setSessionId(String sessionId) {
+        this.sessionId = sessionId;
+    }
+
+    protected final String getSessionId() {
+        return sessionId;
     }
 
     private class FeedListener implements WebSocket.Listener {
@@ -291,7 +300,9 @@ public abstract class TimingWebSocketClient {
         if (result == null || (result.laps().isEmpty() && result.pit().isEmpty()
                 && result.pitCounts().isEmpty())) return;
 
-        Optional<RaceSession> activeSession = sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE);
+        if (sessionId == null) return;
+        Optional<RaceSession> activeSession = sessionRepository.findById(sessionId)
+                .filter(candidate -> candidate.getStatus() == RaceSession.SessionStatus.ACTIVE);
         if (activeSession.isEmpty()) return;
         RaceSession session = activeSession.get();
         if (expectedSessionId != null && !expectedSessionId.equals(session.getId())) return;

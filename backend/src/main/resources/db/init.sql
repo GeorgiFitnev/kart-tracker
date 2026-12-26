@@ -6,6 +6,7 @@ USE karttracker;
 
 CREATE TABLE IF NOT EXISTS race_sessions (
     id VARCHAR(255) NOT NULL,
+    owner_id VARCHAR(255),
     name VARCHAR(255) NOT NULL,
     kart_number VARCHAR(255) NOT NULL,
     status VARCHAR(255) NOT NULL,
@@ -16,6 +17,7 @@ CREATE TABLE IF NOT EXISTS race_sessions (
     started_at DATETIME(6),
     finished_at DATETIME(6),
     PRIMARY KEY (id)
+    ,INDEX idx_race_sessions_owner_status (owner_id, status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS laps (
@@ -57,16 +59,39 @@ CREATE TABLE IF NOT EXISTS pit_stops (
 
 CREATE TABLE IF NOT EXISTS lane_settings (
     id BIGINT NOT NULL AUTO_INCREMENT,
+    account_id VARCHAR(255),
     name VARCHAR(40) NOT NULL,
     sort_order INT NOT NULL,
     PRIMARY KEY (id),
-    CONSTRAINT uk_lane_settings_name UNIQUE (name)
+    CONSTRAINT uk_lane_settings_owner_name UNIQUE (account_id, name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS accounts (
+    id VARCHAR(255) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    password_hash VARCHAR(100) NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_accounts_email UNIQUE (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    id VARCHAR(255) NOT NULL,
+    account_id VARCHAR(255) NOT NULL,
+    token_hash VARCHAR(64) NOT NULL,
+    expires_at DATETIME(6) NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (id),
+    CONSTRAINT uk_auth_sessions_token UNIQUE (token_hash),
+    INDEX idx_auth_sessions_expiry (expires_at),
+    CONSTRAINT fk_auth_sessions_account FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS lane_karts (
     id BIGINT NOT NULL AUTO_INCREMENT,
     kart_number VARCHAR(40) NOT NULL,
     session_id VARCHAR(255),
+    account_id VARCHAR(255),
     lane_name VARCHAR(40) NOT NULL,
     last_team_name VARCHAR(120),
     last_transponder_number VARCHAR(40),
@@ -75,7 +100,8 @@ CREATE TABLE IF NOT EXISTS lane_karts (
     queued_at DATETIME(6) NOT NULL,
     PRIMARY KEY (id),
     INDEX idx_lane_karts_session_lane (session_id, lane_name),
-    INDEX idx_lane_karts_tracking (session_id, kart_number)
+    INDEX idx_lane_karts_tracking (session_id, kart_number),
+    INDEX idx_lane_karts_account_queue (account_id, session_id, available, in_box)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS race_setups (

@@ -5,6 +5,7 @@ import com.karttracker.model.RaceSetup;
 import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.service.RaceBlueprintService;
 import com.karttracker.service.RaceSetupService;
+import com.karttracker.config.AuthFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,8 +26,10 @@ public class RaceSetupController {
     }
 
     @GetMapping("/api/sessions/{id}/setup")
-    public ResponseEntity<?> getSetup(@PathVariable String id) {
-        if (raceSessionRepository.findById(id).isEmpty()) {
+    public ResponseEntity<?> getSetup(
+            @PathVariable String id,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (raceSessionRepository.findByIdAndOwnerId(id, accountId).isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(toDto(raceSetupService.getOrInitialize(id)));
@@ -35,8 +38,9 @@ public class RaceSetupController {
     @PutMapping("/api/sessions/{id}/setup")
     public ResponseEntity<?> updateSetup(
             @PathVariable String id,
-            @RequestBody UpdateRaceSetupRequest request) {
-        if (raceSessionRepository.findById(id).isEmpty()) {
+            @RequestBody UpdateRaceSetupRequest request,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (raceSessionRepository.findByIdAndOwnerId(id, accountId).isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         try {

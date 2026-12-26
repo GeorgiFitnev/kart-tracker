@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import styles from './Dashboard.module.css'
 import { useRaceData } from '../hooks/useRaceData'
+import { AuthAPI } from '../services/api'
+import { AuthScreen } from '../components/AuthScreen'
 import { SessionSetup } from '../components/SessionSetup'
 import { StatsBar } from '../components/StatsBar'
 import { LiveLapTicker } from '../components/LiveLapTicker'
@@ -13,6 +15,57 @@ import { StrategyPlanner } from './StrategyPlanner'
 import { TRACKS } from '../utils/strategy'
 
 export function Dashboard() {
+  const [account, setAccount] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [authError, setAuthError] = useState('')
+
+  useEffect(() => {
+    AuthAPI.me()
+      .then(setAccount)
+      .catch(error => {
+        if (!error.message.includes('Sign in')) setAuthError(error.message)
+      })
+      .finally(() => setAuthLoading(false))
+  }, [])
+
+  async function authenticate(mode, credentials) {
+    const loggedIn = mode === 'register'
+      ? await AuthAPI.register(credentials)
+      : await AuthAPI.login(credentials)
+    setAuthError('')
+    setAccount(loggedIn)
+  }
+
+  async function logout() {
+    try {
+      await AuthAPI.logout()
+      setAccount(null)
+      setAuthError('')
+    } catch (error) {
+      if (error.message.includes('Sign in')) {
+        setAccount(null)
+        setAuthError('')
+      } else {
+        setAuthError(error.message)
+      }
+    }
+  }
+
+  if (authLoading) {
+    return <div className={styles.loadingWrap}>Checking sign-in…</div>
+  }
+  if (!account) {
+    return (
+      <>
+        {authError && <div className={styles.authError} role="alert">{authError}</div>}
+        <AuthScreen onAuthenticate={authenticate} />
+      </>
+    )
+  }
+  return <AuthenticatedDashboard account={account} onLogout={logout} authError={authError} />
+}
+
+function AuthenticatedDashboard({ account, onLogout, authError }) {
   const {
     session, laps, pitStops, allPitStops, pitWindows, openPitStop, kartPerformance, laneKarts,
     loading, error,
@@ -57,6 +110,9 @@ export function Dashboard() {
         onStart={startSession}
         laneNames={laneNames}
         onSaveLaneNames={saveLaneNames}
+        account={account}
+        onLogout={onLogout}
+        authError={authError}
       />
     )
   }
@@ -180,6 +236,10 @@ export function Dashboard() {
               <span className={styles.infoVal}>{session.name}</span>
             </div>
             <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>Account</span>
+              <span className={styles.infoVal}>{account.email}</span>
+            </div>
+            <div className={styles.infoRow}>
               <span className={styles.infoLabel}>Transponder</span>
               <span className={styles.infoVal}>#{session.kartNumber}</span>
             </div>
@@ -210,6 +270,8 @@ export function Dashboard() {
             </>
           )}
 
+          <button className={styles.finishBtn} onClick={onLogout}>Sign out</button>
+
           <LapComparison
             comparison={lapComparison}
             topCount={comparisonTopCount}
@@ -218,7 +280,7 @@ export function Dashboard() {
             timingSource={session.timingSource}
           />
 
-          {error && <div className={styles.error}>{error}</div>}
+          {(error || authError) && <div className={styles.error}>{authError || error}</div>}
         </div>
       </div>
     </div>

@@ -5,6 +5,8 @@ import com.karttracker.model.Lap;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Scope;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 
 import java.util.List;
 
@@ -13,6 +15,7 @@ import java.util.List;
  */
 @Slf4j
 @Component
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class HammerTimingClient extends TimingWebSocketClient {
 
     @Value("${karttracker.timing.hammertiming.url:}")

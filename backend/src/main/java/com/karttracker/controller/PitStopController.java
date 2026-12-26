@@ -4,6 +4,8 @@ import com.karttracker.dto.LapWindowDto;
 import com.karttracker.dto.KartPerformanceDto;
 import com.karttracker.model.PitStop;
 import com.karttracker.model.RaceSession;
+import com.karttracker.repository.RaceSessionRepository;
+import com.karttracker.config.AuthFilter;
 import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.PitStopService;
 import lombok.RequiredArgsConstructor;
@@ -20,11 +22,14 @@ public class PitStopController {
 
     private final PitStopService pitStopService;
     private final LiveTimingService liveTimingService;
+    private final RaceSessionRepository raceSessionRepository;
 
     /** POST /api/pit/enter  — pit crew presses "ENTER BOX" */
     @PostMapping("/enter")
-    public ResponseEntity<?> enterBox(@RequestBody PitActionRequest req) {
-        RaceSession session = resolveSession(req.sessionId());
+    public ResponseEntity<?> enterBox(
+            @RequestBody PitActionRequest req,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        RaceSession session = resolveSession(req.sessionId(), accountId);
         if (session == null) return ResponseEntity.badRequest()
                 .body(Map.of("error", "No active session found"));
 
@@ -38,8 +43,10 @@ public class PitStopController {
 
     /** POST /api/pit/exit  — pit crew presses "EXIT BOX" */
     @PostMapping("/exit")
-    public ResponseEntity<?> exitBox(@RequestBody PitActionRequest req) {
-        RaceSession session = resolveSession(req.sessionId());
+    public ResponseEntity<?> exitBox(
+            @RequestBody PitActionRequest req,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        RaceSession session = resolveSession(req.sessionId(), accountId);
         if (session == null) return ResponseEntity.badRequest()
                 .body(Map.of("error", "No active session found"));
 
@@ -55,10 +62,11 @@ public class PitStopController {
     public ResponseEntity<?> assignLane(
             @PathVariable String sessionId,
             @PathVariable Long pitStopId,
-            @RequestBody LaneAssignmentRequest request) {
-        RaceSession session = resolveSession(sessionId);
+            @RequestBody LaneAssignmentRequest request,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        RaceSession session = resolveSession(sessionId, accountId);
         if (session == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", "No active session found"));
+            return ResponseEntity.notFound().build();
         }
         try {
             return ResponseEntity.ok(pitStopService.assignLane(sessionId, pitStopId, request.laneName()));
@@ -71,17 +79,22 @@ public class PitStopController {
 
     /** GET /api/pit/{sessionId}/stops — all karts; optionally filter with kartNumber */
     @GetMapping("/{sessionId}/stops")
-    public List<PitStop> getPitStops(
+    public ResponseEntity<List<PitStop>> getPitStops(
             @PathVariable String sessionId,
-            @RequestParam(required = false) String kartNumber) {
-        return kartNumber == null || kartNumber.isBlank()
+            @RequestParam(required = false) String kartNumber,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(kartNumber == null || kartNumber.isBlank()
                 ? pitStopService.getAllPitStops(sessionId)
-                : pitStopService.getPitStops(sessionId, kartNumber);
+                : pitStopService.getPitStops(sessionId, kartNumber));
     }
 
     @GetMapping("/performance/latest")
-    public List<KartPerformanceDto> getLatestKartPerformance() {
-        RaceSession active = liveTimingService.getActiveSession().orElse(null);
+    public List<KartPerformanceDto> getLatestKartPerformance(
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        RaceSession active = liveTimingService.getActiveSession(accountId).orElse(null);
         return active == null
                 ? List.of()
                 : pitStopService.getLatestKartPerformance(active.getId());
@@ -89,17 +102,25 @@ public class PitStopController {
 
     /** GET /api/pit/{sessionId}/windows?kartNumber=42 — all analysis windows */
     @GetMapping("/{sessionId}/windows")
-    public List<LapWindowDto> getWindows(
+    public ResponseEntity<List<LapWindowDto>> getWindows(
             @PathVariable String sessionId,
-            @RequestParam String kartNumber) {
-        return pitStopService.getAllWindows(sessionId, kartNumber);
+            @RequestParam String kartNumber,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(pitStopService.getAllWindows(sessionId, kartNumber));
     }
 
     /** GET /api/pit/open?sessionId=...&kartNumber=42 — is kart currently in box? */
     @GetMapping("/open")
     public ResponseEntity<PitStop> getOpenStop(
             @RequestParam String sessionId,
-            @RequestParam String kartNumber) {
+            @RequestParam String kartNumber,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
         return pitStopService.getOpenPitStop(sessionId, kartNumber)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.noContent().build());
@@ -107,14 +128,13 @@ public class PitStopController {
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private RaceSession resolveSession(String sessionId) {
+    private RaceSession resolveSession(String sessionId, String accountId) {
         if (sessionId != null && !sessionId.isBlank()) {
-            // Try to find by explicit ID
-            return liveTimingService.getActiveSession()
+            return liveTimingService.getActiveSession(accountId)
                     .filter(s -> s.getId().equals(sessionId))
                     .orElse(null);
         }
-        return liveTimingService.getActiveSession().orElse(null);
+        return liveTimingService.getActiveSession(accountId).orElse(null);
     }
 
     public record PitActionRequest(

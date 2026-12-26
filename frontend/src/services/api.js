@@ -3,6 +3,7 @@ const BASE = '/api'
 async function request(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
     headers: { 'Content-Type': 'application/json', ...options.headers },
+    credentials: 'include',
     ...options,
   })
   if (!res.ok) {
@@ -11,6 +12,13 @@ async function request(path, options = {}) {
   }
   if (res.status === 204) return null
   return res.json()
+}
+
+export const AuthAPI = {
+  me: () => request('/auth/me'),
+  register: (body) => request('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+  login: (body) => request('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+  logout: () => request('/auth/logout', { method: 'POST' }),
 }
 
 // ── Sessions ──────────────────────────────────────────────────────────────
