@@ -1,25 +1,7 @@
-import { LineChart, Line, XAxis, YAxis, Tooltip, ReferenceLine, ResponsiveContainer } from 'recharts'
 import styles from './PitAnalysis.module.css'
 import { formatMs, formatDelta, formatDuration, formatTime } from '../utils/format'
 
 export function PitAnalysis({ windows, pitStops, laps, avgLapMs, reportedPitStopCount }) {
-  const cleanLapTimes = laps
-    .filter(lap => !lap.pitLap)
-    .map(lap => lap.lapTimeMs)
-    .filter(time => Number.isFinite(time) && time >= 0)
-  const minLapTime = cleanLapTimes.length > 0
-    ? Math.floor(Math.min(...cleanLapTimes) / 1000) * 1000
-    : undefined
-  const averageLapCeiling = Number.isFinite(avgLapMs)
-    ? Math.ceil((avgLapMs + 1000) / 1000) * 1000
-    : undefined
-  const maxLapTime = minLapTime === undefined || averageLapCeiling === undefined
-    ? undefined
-    : Math.max(minLapTime + 1000, averageLapCeiling)
-  const lapTimeDomain = minLapTime === undefined || maxLapTime === undefined
-    ? ['auto', 'auto']
-    : [minLapTime, maxLapTime]
-
   if (windows.length === 0) {
     return (
       <div className={styles.empty}>
@@ -29,52 +11,8 @@ export function PitAnalysis({ windows, pitStops, laps, avgLapMs, reportedPitStop
     )
   }
 
-  // Build chart data: all laps with pit markers
-  const chartData = laps.map(lap => ({
-    lap: lap.lapNumber,
-    time: lap.pitLap ? null : lap.lapTimeMs,
-    pit: lap.pitLap ? lap.lapTimeMs : null,
-  }))
-
-  const pitRefLines = pitStops.map(p => p.entryLapNumber)
-
   return (
     <div className={styles.wrap}>
-      {/* Lap time chart */}
-      <div className={styles.chartWrap}>
-        <div className={styles.sectionTitle}>Lap Times</div>
-        <ResponsiveContainer width="100%" height={160}>
-          <LineChart data={chartData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
-            <XAxis
-              dataKey="lap"
-              tick={{ fill: '#6b7a99', fontSize: 10, fontFamily: 'JetBrains Mono' }}
-              tickLine={false}
-              axisLine={{ stroke: '#252c3a' }}
-            />
-            <YAxis
-              domain={lapTimeDomain}
-              allowDataOverflow={minLapTime !== undefined && maxLapTime !== undefined}
-              tickFormatter={v => formatMs(v)}
-              tick={{ fill: '#6b7a99', fontSize: 10, fontFamily: 'JetBrains Mono' }}
-              tickLine={false}
-              axisLine={false}
-              width={68}
-            />
-            <Tooltip
-              contentStyle={{ background: '#161a21', border: '1px solid #252c3a', borderRadius: 4, fontFamily: 'JetBrains Mono', fontSize: 12 }}
-              labelStyle={{ color: '#6b7a99' }}
-              formatter={(v, name) => [formatMs(v), name === 'time' ? 'Lap' : 'Pit lap']}
-              labelFormatter={l => `Lap ${l}`}
-            />
-            {pitRefLines.map(lap => (
-              <ReferenceLine key={lap} x={lap} stroke="#ef4444" strokeWidth={1} strokeDasharray="3 3" />
-            ))}
-            <Line type="monotone" dataKey="time" stroke="#f5a623" strokeWidth={1.5} dot={false} connectNulls={false} />
-            <Line type="monotone" dataKey="pit"  stroke="#ef4444" strokeWidth={0} dot={{ r: 3, fill: '#ef4444' }} />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-
       {/* Pit stop windows */}
       <div className={styles.windowList}>
         <div className={styles.sectionTitle}>Pit Stop Analysis</div>

@@ -104,6 +104,7 @@ export function Dashboard() {
             {tab === 'live' && (
               <LiveLapTicker
                 laps={laps}
+                pitStops={pitStops}
                 bestLapMs={bestLapMs}
                 avgLapMs={avgLapMs}
                 onPitLapChange={setLapPitFlag}
