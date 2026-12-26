@@ -47,6 +47,9 @@ karttracker/
 
 ### 1. Pick the timing source
 
+The start screen requires only a **Live timing link**. KartTracker detects Apex Timing or
+HammerTiming from the link automatically. Unsupported providers are rejected.
+
 In the start form choose the source and paste the **Timing URL**.
 
 - **ApexTiming**: every track has its own socket port (e.g. 8013 for `lemans-karting2`). Enter just the port,
@@ -92,6 +95,10 @@ Open `http://localhost:8088`. The frontend container serves the built site and p
 requests to the backend. MySQL is not published to the host; its data is stored in the `mysql-data`
 volume. On first startup, MySQL initializes the schema from
 [`init.sql`](backend/src/main/resources/db/init.sql).
+
+Create an account or sign in before starting a race. Email addresses are unique, and each account has
+its own sessions, lane settings, and live timing feed; starting another race only ends that account's
+previous active race.
 
 Useful commands:
 

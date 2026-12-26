@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KartTracker — Live Kart Pace Tracking</title>
-<meta name="description" content="Track every kart lap live, compare your pace with the fastest karts in your color category, and review performance by stint lane.">
+<meta name="description" content="Track kart pace, plan rule-aware stints around the weather, and keep race sessions private to your account.">
 <meta name="theme-color" content="#0a0c0f">
 <meta property="og:title" content="KartTracker — Live Kart Pace Tracking">
-<meta property="og:description" content="Follow every lap, compare against the fastest karts in your color category, and track stint performance by lane.">
+<meta property="og:description" content="Follow live kart pace, plan stints around race rules and weather, and keep sessions private to your account.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -171,8 +171,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <a href="#why">Why</a>
       <a href="#features">What you get</a>
       <a href="#preview">Preview</a>
+      <a href="#strategy">Strategy &amp; weather</a>
       <a href="#lanes">Pit lines</a>
       <a href="#how">How it works</a>
+      <a href="#accounts">Accounts</a>
     </nav>
   </div>
 </header>
@@ -230,10 +232,13 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <div class="grid">
         <article class="feat"><span class="n">01</span><h3>Live lap-by-lap pace</h3><p>Follow your latest laps as they arrive, with your average and best lap tracked through the race. Joining mid-race? With Apex Timing, your kart’s earlier laps are loaded too.</p></article>
         <article class="feat"><span class="n">02</span><h3>Compare your category pace</h3><p>See your latest lap against the average latest lap of the fastest 3, 5, or 10 other karts sharing your color-coded category.</p></article>
-        <article class="feat"><span class="n">03</span><h3>Know which kart you’re getting</h3><p>Karts wait in pit lines. For each one you see who drove it last, its average lap time and its laps per stint, and you decide which line to take the next kart from.</p></article>
-        <article class="feat"><span class="n">04</span><h3>Pit stops spotted for you</h3><p>Pit entries and exits come from the live timing. See your time in the box and your lap averages before and after each stop. Pit laps and the out-lap stay out of the averages, and you can mark or unmark any lap yourself.</p></article>
+        <article class="feat"><span class="n">03</span><h3>Know which kart you’re getting</h3><p>Karts wait in pit lines. After a kart completes a stint and returns to the queue, see the team that last drove it, its average lap time and its laps per stint. Choose which line to take the next kart from.</p></article>
+        <article class="feat"><span class="n">04</span><h3>Pit stops spotted for you</h3><p>Pit entries and exits are detected from live-timing events. See your time in the box and your lap averages before and after each stop. The app follows the feed’s exit event; it does not enforce a minimum time in the box.</p></article>
         <article class="feat"><span class="n">05</span><h3>Live race overview</h3><p>See your lap ticker, best lap, lap-time chart, pit status, and recent analysis together on the pit wall.</p></article>
-        <article class="feat"><span class="n">06</span><h3>Set up your pit lines</h3><p>Name up to three pit lines to match your venue, with Blue, Green, and Red ready by default, and add the karts waiting in each line.</p></article>
+        <article class="feat"><span class="n">06</span><h3>Set up your pit lines</h3><p>Name up to three pit lines, with Blue, Green, and Red ready by default. Add the starting untracked kart slots to each line manually; the app does not prefill them.</p></article>
+        <article class="feat"><span class="n">07</span><h3>Build a race strategy</h3><p>Enter your drivers and representative kart lap times to generate an editable stint plan checked against the selected race rules.</p></article>
+        <article class="feat"><span class="n">08</span><h3>Plan with the weather</h3><p>View an hourly forecast for the race venue and adjust pit timing toward wetter periods when the schedule can still meet its rules.</p></article>
+        <article class="feat"><span class="n">09</span><h3>Keep race data private</h3><p>Sign in to start a session. Each account sees its own sessions, timing data, and pit-lane configuration.</p></article>
       </div>
     </div>
   </section>
@@ -297,10 +302,24 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
     </div>
   </section>
 
+  <section id="strategy">
+    <div class="wrap">
+      <h2>Plan stints around the rules and forecast</h2>
+      <p class="sub">Use the Strategy &amp; Weather tab during a session to build a starting plan, check its limits, and consider the forecast at the selected venue.</p>
+      <div class="grid">
+        <article class="feat"><span class="n">01 / SETUP</span><h3>Set the race context</h3><p>Choose duration, PRO/GOLD/SILVER category, venue, local start time, and the expected direction-change restart. Race Setup can supply the session duration and selected venue.</p></article>
+        <article class="feat"><span class="n">02 / LINEUP</span><h3>Enter drivers and kart pace</h3><p>Add the driver roster and comparable representative lap times for each kart. The generator favors faster karts for more track time while respecting driver rotation limits.</p></article>
+        <article class="feat"><span class="n">03 / SCHEDULE</span><h3>Generate and edit stints</h3><p>The planner checks stint caps, required stops, minimum pit time, official stint minimums, driver-time limits, and pit closures. Review validation messages and edit the schedule before using it.</p></article>
+        <article class="feat"><span class="n">04 / WEATHER</span><h3>Use rain as guidance</h3><p>Hourly Open-Meteo forecasts show rain probability and expected precipitation for the venue, up to 16 days ahead. Rain adjustments favor wetter pit windows only when the schedule remains legal.</p></article>
+      </div>
+      <p class="note" style="margin-top:20px"><strong>Forecasts are advisory:</strong> they can be unavailable or change. You can refresh the forecast, generate a strategy without it, and keep editing every stint. The planner checks race-plan limits; it does not control pit release or enforce the actual minimum time in the box.</p>
+    </div>
+  </section>
+
   <section id="lanes">
     <div class="wrap">
       <h2>Choose the next kart with facts</h2>
-      <p class="sub">When your team pits, you take the next kart from one of the pit lines. KartTracker keeps each line’s first-in, first-out queue and shows how every waiting kart has been running, so you know what you are getting and which line to take it from.</p>
+      <p class="sub">When your team pits, the marshal moves the transponder to a replacement kart, and the crew records which pit line supplied it. KartTracker takes the first available kart from that line’s first-in, first-out queue and tracks its stint for the next rotation.</p>
       <div class="pv" role="img" aria-label="Illustrative pit lines: Blue and Green each list waiting karts with who drove them last, average lap time and laps per stint; Red has no karts waiting. Example numbers.">
         <div class="ln-assign">
           <div><strong>Transponder #24 is in the box</strong><small>Pick the line to take the next kart from</small></div>
@@ -324,6 +343,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
         </div>
       </div>
       <p class="pv-cap">Illustrative example, not real race data.</p>
+      <p class="note" style="margin-top:20px"><strong>How to run the swap:</strong> Before the first stop, manually add three untracked kart slots to each pit line to match the starting stock. On pit-in, choose the line in KartTracker and take its first available kart; the marshal moves the transponder to that kart. An untracked kart has no prior pace yet. Once it returns after a recorded stint, its team/transponder label, lap history, average pace, and laps per stint are associated with that kart slot.</p>
+      <p class="note" style="margin-top:12px"><strong>Pit-out and lane order:</strong> A pit-out event from live timing closes the stop automatically. The assigned kart remains linked to the team in session history, but is not shown in the waiting queue while on track; it returns to its original line on the team’s next pit-in. The crew chooses the line for each swap—Blue, Green, Red is not automatically rotated—and the app does not enforce the minimum box time.</p>
     </div>
   </section>
 
@@ -338,6 +359,19 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
         <article class="feat"><span class="n">4</span><h3>Take the next kart</h3><p>When you pit, choose which line to take the next kart from. KartTracker records the swap and shows your pace before and after the stop.</p></article>
       </div>
       <p class="note" style="margin-top:28px"><strong>Comparison support:</strong> category comparison needs category data from the live feed. Some HammerTiming races have categories switched off; then only the comparison is unavailable, and lap tracking and pit detection still work. Manual laps support your own pace tracking.</p>
+    </div>
+  </section>
+
+  <section id="accounts">
+    <div class="wrap">
+      <h2>Your race data, under your account</h2>
+      <p class="sub">KartTracker requires sign-in before you can start a race. Register with a unique email address and a password of at least 12 characters.</p>
+      <div class="grid">
+        <article class="feat"><span class="n">01 / SIGN IN</span><h3>One account per email</h3><p>Create an account or sign in with email and password. You can sign out from either the active-race view or the session setup screen.</p></article>
+        <article class="feat"><span class="n">02 / PRIVATE SESSIONS</span><h3>Only see your own races</h3><p>Session history, laps, pit stops, race setup, and pit-lane settings are scoped to the signed-in account. Starting another race ends only that account’s previous active race.</p></article>
+        <article class="feat"><span class="n">03 / SHARED DEVICES</span><h3>Sign out when finished</h3><p>Signing out ends the account’s sign-in session; it does not finish an active race. Sign back in to continue viewing your race data.</p></article>
+      </div>
+      <p class="note" style="margin-top:20px"><strong>Strategy plan storage:</strong> the Strategy &amp; Weather plan is saved in this browser, not synced to the account. On a shared browser, the saved strategy may be visible to another account using that same browser.</p>
     </div>
   </section>
 </main>

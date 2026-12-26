@@ -13,6 +13,48 @@
   gap: 1rem;
 }
 
+.settingsPanel {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-card);
+  overflow: hidden;
+}
+
+.settingsToggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 0.9rem;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.settingsToggle > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.settingsToggle small {
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.settingsToggle strong {
+  font-size: 0.9rem;
+}
+
+.settingsContent {
+  border-top: 1px solid var(--border);
+}
+
 .heading {
   display: flex;
   align-items: center;

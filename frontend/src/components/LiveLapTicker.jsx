@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import styles from './LiveLapTicker.module.css'
 import { formatMs } from '../utils/format'
+import { LapChart } from './LapChart'
 
-export function LiveLapTicker({ laps, bestLapMs, avgLapMs, onPitLapChange }) {
+export function LiveLapTicker({ laps, pitStops, bestLapMs, avgLapMs, onPitLapChange }) {
   const listRef = useRef(null)
+  const [chartLimit, setChartLimit] = useState(60)
 
   // Auto-scroll to latest lap
   useEffect(() => {
@@ -12,16 +14,26 @@ export function LiveLapTicker({ laps, bestLapMs, avgLapMs, onPitLapChange }) {
     }
   }, [laps.length])
 
-  if (laps.length === 0) {
-    return (
-      <div className={styles.empty}>
-        <span>Waiting for timing data…</span>
-      </div>
-    )
-  }
-
   return (
     <div className={styles.wrap}>
+      <div className={styles.chartToolbar}>
+        <span>Pace line</span>
+        <label>
+          <span>Show</span>
+          <select value={chartLimit} onChange={event => setChartLimit(event.target.value === 'all' ? 'all' : Number(event.target.value))}>
+            <option value={30}>30 laps</option>
+            <option value={60}>60 laps</option>
+            <option value="all">All laps</option>
+          </select>
+        </label>
+      </div>
+      <LapChart laps={laps} pitStops={pitStops} avgLapMs={avgLapMs} limit={chartLimit} />
+      {laps.length === 0 ? (
+        <div className={styles.empty}>
+          <span>Waiting for timing data…</span>
+        </div>
+      ) : (
+      <>
       <div className={styles.header}>
         <span>Lap</span>
         <span>Time</span>
@@ -69,6 +81,8 @@ export function LiveLapTicker({ laps, bestLapMs, avgLapMs, onPitLapChange }) {
           )
         })}
       </div>
+      </>
+      )}
     </div>
   )
 }

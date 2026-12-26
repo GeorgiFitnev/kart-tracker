@@ -4,6 +4,9 @@ import com.karttracker.model.Lap;
 import com.karttracker.model.RaceSession;
 import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.service.LiveTimingService;
+import com.karttracker.service.TimingSourceDetector;
+import com.karttracker.service.RaceSetupService;
+import com.karttracker.config.AuthFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -18,42 +21,45 @@ public class RaceController {
 
     private final LiveTimingService liveTimingService;
     private final RaceSessionRepository sessionRepository;
+    private final RaceSetupService raceSetupService;
 
     @GetMapping
-    public List<RaceSession> listSessions() {
-        return sessionRepository.findAllByOrderByCreatedAtDesc();
+    public List<RaceSession> listSessions(@RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        return liveTimingService.getSessions(accountId);
     }
 
     @GetMapping("/active")
-    public ResponseEntity<RaceSession> getActiveSession() {
-        return liveTimingService.getActiveSession()
+    public ResponseEntity<RaceSession> getActiveSession(
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        return liveTimingService.getActiveSession(accountId)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.noContent().build());
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<RaceSession> getSession(@PathVariable String id) {
-        return sessionRepository.findById(id)
+    public ResponseEntity<RaceSession> getSession(
+            @PathVariable String id,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        return sessionRepository.findByIdAndOwnerId(id, accountId)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping("/start")
-    public ResponseEntity<?> startSession(@RequestBody StartSessionRequest req) {
-        Lap.TimingSource source;
+    public ResponseEntity<?> startSession(
+            @RequestBody StartSessionRequest req,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
         try {
-            source = Lap.TimingSource.valueOf(req.timingSource().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
-        }
-
-        try {
+            TimingSourceDetector.detect(req.timingUrl());
             RaceSession session = liveTimingService.startSession(
+                    accountId,
                     req.kartNumber(),
                     req.sessionName(),
-                    source,
                     req.timingUrl()
             );
+            if (req.raceDurationHours() != null) {
+                raceSetupService.initialize(session.getId(), req.raceDurationHours());
+            }
             return ResponseEntity.ok(session);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", String.valueOf(e.getMessage())));
@@ -61,7 +67,12 @@ public class RaceController {
     }
 
     @PostMapping("/{id}/finish")
-    public ResponseEntity<Map<String, String>> finishSession(@PathVariable String id) {
+    public ResponseEntity<Map<String, String>> finishSession(
+            @PathVariable String id,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (sessionRepository.findByIdAndOwnerId(id, accountId).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
         liveTimingService.finishSession(id);
         return ResponseEntity.ok(Map.of("status", "finished", "sessionId", id));
     }
@@ -70,6 +81,7 @@ public class RaceController {
             String kartNumber,
             String sessionName,
             String timingSource,
-            String timingUrl
+            String timingUrl,
+            Integer raceDurationHours
     ) {}
 }

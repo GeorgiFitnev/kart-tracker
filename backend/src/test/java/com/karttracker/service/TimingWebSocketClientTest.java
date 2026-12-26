@@ -163,14 +163,14 @@ class TimingWebSocketClientTest {
         ReflectionTestUtils.setField(client, "pitStopService", mock(PitStopService.class));
         ReflectionTestUtils.setField(client, "pitLapDetectionService", mock(PitLapDetectionService.class));
         ReflectionTestUtils.setField(client, "objectMapper", new ObjectMapper());
-        when(sessions.findByStatus(RaceSession.SessionStatus.ACTIVE)).thenReturn(Optional.of(
-                RaceSession.builder()
-                        .id("session")
-                        .kartNumber("51")
-                        .status(RaceSession.SessionStatus.ACTIVE)
-                        .build()));
+        when(sessions.findById("session")).thenReturn(Optional.of(RaceSession.builder()
+                .id("session")
+                .kartNumber("51")
+                .status(RaceSession.SessionStatus.ACTIVE)
+                .build()));
         when(sessions.save(any(RaceSession.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
+        client.setSessionId("session");
         return client;
     }
 

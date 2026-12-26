@@ -3,6 +3,7 @@ const BASE = '/api'
 async function request(path, options = {}) {
   const res = await fetch(`${BASE}${path}`, {
     headers: { 'Content-Type': 'application/json', ...options.headers },
+    credentials: 'include',
     ...options,
   })
   if (!res.ok) {
@@ -13,13 +14,20 @@ async function request(path, options = {}) {
   return res.json()
 }
 
+export const AuthAPI = {
+  me: () => request('/auth/me'),
+  register: (body) => request('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+  login: (body) => request('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+  logout: () => request('/auth/logout', { method: 'POST' }),
+}
+
 // ── Sessions ──────────────────────────────────────────────────────────────
 
 export const SessionsAPI = {
   list:         ()         => request('/sessions'),
   getActive:    ()         => request('/sessions/active'),
   get:          (id)       => request(`/sessions/${id}`),
-  start:        (body)     => request('/sessions/start', { method: 'POST', body: JSON.stringify(body) }), // body: { kartNumber, sessionName, timingSource, timingUrl }
+  start:        (body)     => request('/sessions/start', { method: 'POST', body: JSON.stringify(body) }), // body: { kartNumber, sessionName, timingUrl }; timingSource is deprecated
   finish:       (id)       => request(`/sessions/${id}/finish`, { method: 'POST' }),
 }
 
@@ -61,6 +69,13 @@ export const LaneAPI = {
   getQueue: () => request('/lanes/queue'),
   addKart: (body) => request('/lanes/queue', { method: 'POST', body: JSON.stringify(body) }),
   removeKart: (id) => request(`/lanes/queue/${id}`, { method: 'DELETE' }),
+}
+
+export const RaceAPI = {
+  getBlueprints: () => request('/races/blueprints'),
+  getSetup: (sessionId) => request(`/sessions/${sessionId}/setup`),
+  saveSetup: (sessionId, body) =>
+    request(`/sessions/${sessionId}/setup`, { method: 'PUT', body: JSON.stringify(body) }),
 }
 
 // ── SSE stream ────────────────────────────────────────────────────────────

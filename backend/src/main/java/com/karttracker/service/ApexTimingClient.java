@@ -5,6 +5,8 @@ import com.karttracker.model.RaceSession;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Scope;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 
 import java.io.IOException;
 import java.net.URI;
@@ -33,14 +35,15 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @Slf4j
 @Component
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
 public class ApexTimingClient extends TimingWebSocketClient {
 
-    private static final ExecutorService POLL_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
+    private static final ExecutorService POLL_EXECUTOR = Executors.newCachedThreadPool(task -> {
         Thread thread = new Thread(task, "apex-live-poll");
         thread.setDaemon(true);
         return thread;
     });
-    private static final ExecutorService HISTORY_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
+    private static final ExecutorService HISTORY_EXECUTOR = Executors.newCachedThreadPool(task -> {
         Thread thread = new Thread(task, "apex-lap-history");
         thread.setDaemon(true);
         return thread;
@@ -141,7 +144,9 @@ public class ApexTimingClient extends TimingWebSocketClient {
     }
 
     private void scheduleSelectedKartHistory() {
-        Optional<RaceSession> active = sessionRepository.findByStatus(RaceSession.SessionStatus.ACTIVE);
+        if (getSessionId() == null) return;
+        Optional<RaceSession> active = sessionRepository.findById(getSessionId())
+                .filter(session -> session.getStatus() == RaceSession.SessionStatus.ACTIVE);
         if (active.isEmpty()) return;
 
         RaceSession session = active.get();

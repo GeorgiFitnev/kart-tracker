@@ -5,6 +5,38 @@
   min-height: 0;
 }
 
+.chartToolbar {
+  height: 36px;
+  flex: 0 0 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chartToolbar label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.chartToolbar select {
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  padding: 0.2rem 0.35rem;
+}
+
 .header {
   display: grid;
   grid-template-columns: 3rem 1fr 5rem 3.5rem 4.2rem;

@@ -2,6 +2,7 @@ package com.karttracker.controller;
 
 import com.karttracker.model.Lap;
 import com.karttracker.repository.LapRepository;
+import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.service.LapComparisonService;
 import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.PitStopService;
@@ -45,6 +46,9 @@ class TimingControllerTest {
     @Mock
     private PitLapDetectionService pitLapDetectionService;
 
+    @Mock
+    private RaceSessionRepository raceSessionRepository;
+
     @InjectMocks
     private TimingController timingController;
 
@@ -52,10 +56,12 @@ class TimingControllerTest {
     void loadingSelectedKartLapsRunsPitLapDetection() {
         when(lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc("session", "8"))
                 .thenReturn(java.util.List.of(lap()));
+        when(raceSessionRepository.findByIdAndOwnerId("session", "owner"))
+                .thenReturn(Optional.of(com.karttracker.model.RaceSession.builder().id("session").build()));
 
-        var laps = timingController.getLaps("session", "8");
+        var response = timingController.getLaps("session", "8", "owner");
 
-        assertEquals(1, laps.size());
+        assertEquals(1, response.getBody().size());
         verify(pitLapDetectionService).detectPitLaps("session", "8");
     }
 
@@ -64,9 +70,11 @@ class TimingControllerTest {
         Lap lap = lap();
         when(lapRepository.findById(18L)).thenReturn(Optional.of(lap));
         when(lapRepository.save(lap)).thenReturn(lap);
+        when(raceSessionRepository.findByIdAndOwnerId("session", "owner"))
+                .thenReturn(Optional.of(com.karttracker.model.RaceSession.builder().id("session").build()));
 
         var response = timingController.setLapPitFlag(
-                "session", 18L, new TimingController.PitLapRequest(true));
+                "session", 18L, new TimingController.PitLapRequest(true), "owner");
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertTrue(lap.isPitLap());
@@ -81,9 +89,11 @@ class TimingControllerTest {
         lap.setPitLapAutoDetected(true);
         when(lapRepository.findById(18L)).thenReturn(Optional.of(lap));
         when(lapRepository.save(lap)).thenReturn(lap);
+        when(raceSessionRepository.findByIdAndOwnerId("session", "owner"))
+                .thenReturn(Optional.of(com.karttracker.model.RaceSession.builder().id("session").build()));
 
         var response = timingController.setLapPitFlag(
-                "session", 18L, new TimingController.PitLapRequest(true));
+                "session", 18L, new TimingController.PitLapRequest(true), "owner");
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertTrue(lap.isPitLap());
@@ -95,10 +105,9 @@ class TimingControllerTest {
     @Test
     void lapFromAnotherSessionCannotBeChanged() {
         Lap lap = lap();
-        when(lapRepository.findById(18L)).thenReturn(Optional.of(lap));
 
         var response = timingController.setLapPitFlag(
-                "different-session", 18L, new TimingController.PitLapRequest(true));
+                "different-session", 18L, new TimingController.PitLapRequest(true), "owner");
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertFalse(lap.isPitLap());

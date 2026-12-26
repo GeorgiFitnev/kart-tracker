@@ -3,6 +3,8 @@ package com.karttracker.service;
 import com.karttracker.dto.LaneQueueKartDto;
 import com.karttracker.model.LaneKart;
 import com.karttracker.repository.LaneKartRepository;
+import com.karttracker.repository.RaceSessionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +21,9 @@ public class LaneQueueService {
     private final LaneKartRepository laneKartRepository;
     private final LaneSettingsService laneSettingsService;
 
+    @Autowired(required = false)
+    private RaceSessionRepository raceSessionRepository;
+
     @Transactional(readOnly = true)
     public List<LaneQueueKartDto> getQueueKarts(String sessionId) {
         java.util.LinkedHashMap<Long, LaneKart> karts = new java.util.LinkedHashMap<>();
@@ -34,10 +39,12 @@ public class LaneQueueService {
 
     @Transactional
     public LaneQueueKartDto addKart(String sessionId, String requestedLane) {
-        String laneName = laneSettingsService.requireConfiguredLane(requestedLane);
+        String accountId = accountIdForSession(sessionId);
+        String laneName = requireConfiguredLane(requestedLane, accountId);
         LaneKart kart = LaneKart.builder()
                 .trackingKey(UUID.randomUUID().toString())
                 .sessionId(sessionId)
+                .accountId(accountId)
                 .laneName(laneName)
                 .available(true)
                 .inBox(false)
@@ -48,7 +55,7 @@ public class LaneQueueService {
 
     @Transactional
     public LaneQueueKartDto assignNextKart(String sessionId, String requestedLane) {
-        String laneName = laneSettingsService.requireConfiguredLane(requestedLane);
+        String laneName = requireConfiguredLane(requestedLane, accountIdForSession(sessionId));
         LaneKart kart = laneKartRepository
                 .findFirstBySessionIdAndLaneNameIgnoreCaseAndAvailableTrueOrderByQueuedAtAscIdAsc(
                         sessionId, laneName)
@@ -61,10 +68,12 @@ public class LaneQueueService {
     @Transactional
     public LaneQueueKartDto createInitialReturnedKart(
             String sessionId, String requestedLane, String teamName, String transponderNumber) {
-        String laneName = laneSettingsService.requireConfiguredLane(requestedLane);
+        String accountId = accountIdForSession(sessionId);
+        String laneName = requireConfiguredLane(requestedLane, accountId);
         LaneKart kart = LaneKart.builder()
                 .trackingKey(UUID.randomUUID().toString())
                 .sessionId(sessionId)
+                .accountId(accountId)
                 .laneName(laneName)
                 .lastTeamName(teamName)
                 .lastTransponderNumber(transponderNumber)
@@ -89,6 +98,29 @@ public class LaneQueueService {
         return laneKartRepository.findAllByAvailableTrueOrInBoxTrueOrderByLaneNameAscQueuedAtAscIdAsc().stream()
                 .map(LaneQueueService::toDto)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<LaneQueueKartDto> getQueueKartsForAccount(String accountId, String sessionId) {
+        if (sessionId != null) return getQueueKarts(sessionId);
+        return laneKartRepository.findAccountQueue(accountId).stream()
+                .map(LaneQueueService::toDto)
+                .toList();
+    }
+
+    @Transactional
+    public LaneQueueKartDto addKartForAccount(String accountId, String sessionId, String requestedLane) {
+        String laneName = laneSettingsService.requireConfiguredLane(requestedLane, accountId);
+        LaneKart kart = LaneKart.builder()
+                .trackingKey(UUID.randomUUID().toString())
+                .sessionId(sessionId)
+                .accountId(accountId)
+                .laneName(laneName)
+                .available(true)
+                .inBox(sessionId == null)
+                .queuedAt(Instant.now())
+                .build();
+        return toDto(laneKartRepository.save(kart));
     }
 
     @Transactional
@@ -184,6 +216,31 @@ public class LaneQueueService {
         laneKartRepository.delete(kart);
     }
 
+    @Transactional
+    public void removeAvailableKart(Long id, String accountId, String sessionId) {
+        LaneKart kart = sessionId == null
+                ? laneKartRepository.findByIdAndAccountIdAndSessionIdIsNull(id, accountId)
+                        .orElseThrow(() -> new IllegalArgumentException("Physical kart was not found"))
+                : laneKartRepository.findByIdAndSessionId(id, sessionId)
+                        .filter(candidate -> candidate.getAccountId() == null
+                                || accountId.equals(candidate.getAccountId()))
+                        .orElseThrow(() -> new IllegalArgumentException("Physical kart was not found"));
+        if (!kart.isAvailable()) {
+            throw new IllegalStateException("A kart assigned to a transponder cannot be removed");
+        }
+        laneKartRepository.delete(kart);
+    }
+
+    private String accountIdForSession(String sessionId) {
+        if (raceSessionRepository == null || sessionId == null) return null;
+        return raceSessionRepository.findById(sessionId).map(session -> session.getOwnerId()).orElse(null);
+    }
+
+    private String requireConfiguredLane(String requestedLane, String accountId) {
+        return accountId == null
+                ? laneSettingsService.requireConfiguredLane(requestedLane)
+                : laneSettingsService.requireConfiguredLane(requestedLane, accountId);
+    }
     private static LaneQueueKartDto toDto(LaneKart kart) {
         return new LaneQueueKartDto(
                 kart.getId(), kart.getLastTeamName(), kart.getLastTransponderNumber(), kart.getLaneName(),

@@ -1,16 +1,71 @@
 import { useEffect, useState } from 'react'
 import styles from './Dashboard.module.css'
 import { useRaceData } from '../hooks/useRaceData'
+import { AuthAPI } from '../services/api'
+import { AuthScreen } from '../components/AuthScreen'
 import { SessionSetup } from '../components/SessionSetup'
 import { StatsBar } from '../components/StatsBar'
 import { LiveLapTicker } from '../components/LiveLapTicker'
 import { PitBoxButton } from '../components/PitBoxButton'
 import { PitAnalysis } from '../components/PitAnalysis'
 import { LanePerformance } from '../components/LanePerformance'
-import { LaneSettings } from '../components/LaneSettings'
 import { LapComparison } from '../components/LapComparison'
+import { RaceSetup } from '../components/RaceSetup'
+import { StrategyPlanner } from './StrategyPlanner'
+import { TRACKS } from '../utils/strategy'
 
 export function Dashboard() {
+  const [account, setAccount] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [authError, setAuthError] = useState('')
+
+  useEffect(() => {
+    AuthAPI.me()
+      .then(setAccount)
+      .catch(error => {
+        if (!error.message.includes('Sign in')) setAuthError(error.message)
+      })
+      .finally(() => setAuthLoading(false))
+  }, [])
+
+  async function authenticate(mode, credentials) {
+    const loggedIn = mode === 'register'
+      ? await AuthAPI.register(credentials)
+      : await AuthAPI.login(credentials)
+    setAuthError('')
+    setAccount(loggedIn)
+  }
+
+  async function logout() {
+    try {
+      await AuthAPI.logout()
+      setAccount(null)
+      setAuthError('')
+    } catch (error) {
+      if (error.message.includes('Sign in')) {
+        setAccount(null)
+        setAuthError('')
+      } else {
+        setAuthError(error.message)
+      }
+    }
+  }
+
+  if (authLoading) {
+    return <div className={styles.loadingWrap}>Checking sign-in…</div>
+  }
+  if (!account) {
+    return (
+      <>
+        {authError && <div className={styles.authError} role="alert">{authError}</div>}
+        <AuthScreen onAuthenticate={authenticate} />
+      </>
+    )
+  }
+  return <AuthenticatedDashboard account={account} onLogout={logout} authError={authError} />
+}
+
+function AuthenticatedDashboard({ account, onLogout, authError }) {
   const {
     session, laps, pitStops, allPitStops, pitWindows, openPitStop, kartPerformance, laneKarts,
     loading, error,
@@ -18,6 +73,7 @@ export function Dashboard() {
     startSession, finishSession, enterBox, exitBox, reload,
     assignLane, laneNames, saveLaneNames, addLaneKart, removeLaneKart, setLapPitFlag,
     lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
+    raceSetup, saveRaceSetup,
   } = useRaceData()
 
   const [tab, setTab] = useState('live')
@@ -25,6 +81,15 @@ export function Dashboard() {
   const waitingTransponders = allPitStops.filter(
     stop => stop.exitTime == null && !stop.assignedLaneKartId && !stop.assignedPhysicalKartNumber
   )
+  const setupTrack = TRACKS.find(track => track.id === raceSetup?.trackId)
+  const raceLocation = setupTrack
+    ? {
+        city: setupTrack.name,
+        latitude: setupTrack.latitude,
+        longitude: setupTrack.longitude,
+        timeZone: setupTrack.timeZone,
+      }
+    : null
 
   useEffect(() => {
     if (openPitStop && !openPitStop.laneName) setTab('lanes')
@@ -45,6 +110,9 @@ export function Dashboard() {
         onStart={startSession}
         laneNames={laneNames}
         onSaveLaneNames={saveLaneNames}
+        account={account}
+        onLogout={onLogout}
+        authError={authError}
       />
     )
   }
@@ -93,10 +161,16 @@ export function Dashboard() {
               )}
             </button>
             <button
-              className={`${styles.tab} ${tab === 'settings' ? styles.activeTab : ''}`}
-              onClick={() => setTab('settings')}
+              className={`${styles.tab} ${tab === 'race' ? styles.activeTab : ''}`}
+              onClick={() => setTab('race')}
             >
-              Lane Settings
+              Race Setup
+            </button>
+            <button
+              className={`${styles.tab} ${tab === 'strategy' ? styles.activeTab : ''}`}
+              onClick={() => setTab('strategy')}
+            >
+              Strategy & Weather
             </button>
           </div>
 
@@ -104,6 +178,7 @@ export function Dashboard() {
             {tab === 'live' && (
               <LiveLapTicker
                 laps={laps}
+                pitStops={pitStops}
                 bestLapMs={bestLapMs}
                 avgLapMs={avgLapMs}
                 onPitLapChange={setLapPitFlag}
@@ -130,10 +205,14 @@ export function Dashboard() {
                 onAssign={assignLane}
                 onAddKart={addLaneKart}
                 onRemoveKart={removeLaneKart}
+                onSaveLaneNames={saveLaneNames}
               />
             )}
-            {tab === 'settings' && (
-              <LaneSettings laneNames={laneNames} onSave={saveLaneNames} />
+            {tab === 'race' && (
+              <RaceSetup setup={raceSetup} onSave={saveRaceSetup} />
+            )}
+            {tab === 'strategy' && (
+              <StrategyPlanner raceLocation={raceLocation} raceSetup={raceSetup} />
             )}
           </div>
         </div>
@@ -155,6 +234,10 @@ export function Dashboard() {
             <div className={styles.infoRow}>
               <span className={styles.infoLabel}>Session</span>
               <span className={styles.infoVal}>{session.name}</span>
+            </div>
+            <div className={styles.infoRow}>
+              <span className={styles.infoLabel}>Account</span>
+              <span className={styles.infoVal}>{account.email}</span>
             </div>
             <div className={styles.infoRow}>
               <span className={styles.infoLabel}>Transponder</span>
@@ -187,6 +270,8 @@ export function Dashboard() {
             </>
           )}
 
+          <button className={styles.finishBtn} onClick={onLogout}>Sign out</button>
+
           <LapComparison
             comparison={lapComparison}
             topCount={comparisonTopCount}
@@ -195,7 +280,7 @@ export function Dashboard() {
             timingSource={session.timingSource}
           />
 
-          {error && <div className={styles.error}>{error}</div>}
+          {(error || authError) && <div className={styles.error}>{authError || error}</div>}
         </div>
       </div>
     </div>

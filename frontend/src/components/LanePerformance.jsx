@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import styles from './LanePerformance.module.css'
 import { formatMs } from '../utils/format'
+import { LaneSettings } from './LaneSettings'
 
 const LANE_BUTTON_STYLES = {
   blue: styles.laneBlue,
@@ -17,11 +18,13 @@ export function LanePerformance({
   onAssign,
   onAddKart,
   onRemoveKart,
+  onSaveLaneNames,
 }) {
   const [savingStopId, setSavingStopId] = useState(null)
   const [savingLane, setSavingLane] = useState(null)
   const [removingKartId, setRemovingKartId] = useState(null)
   const [error, setError] = useState('')
+  const [settingsOpen, setSettingsOpen] = useState(lanes.length === 0)
 
   const laneNames = lanes
   const waitingStops = pitStops.filter(stop =>
@@ -66,6 +69,26 @@ export function LanePerformance({
 
   return (
     <div className={styles.wrap}>
+      <section className={styles.settingsPanel}>
+        <button
+          type="button"
+          className={styles.settingsToggle}
+          aria-expanded={settingsOpen}
+          aria-controls="pit-lines-settings"
+          onClick={() => setSettingsOpen(current => !current)}
+        >
+          <span>
+            <small>Pit configuration</small>
+            <strong>Pit lines</strong>
+          </span>
+          <span aria-hidden="true">{settingsOpen ? '−' : '+'}</span>
+        </button>
+        {settingsOpen && (
+          <div id="pit-lines-settings" className={styles.settingsContent}>
+            <LaneSettings laneNames={lanes} onSave={onSaveLaneNames} />
+          </div>
+        )}
+      </section>
       <section className={styles.section}>
         <div className={styles.heading}>
           <div>

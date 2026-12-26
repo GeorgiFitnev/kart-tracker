@@ -1,0 +1,16 @@
+.chart {
+  height: 180px;
+  flex: 0 0 180px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(10, 12, 16, 0.15);
+}
+
+.empty {
+  height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+}

@@ -10,4 +10,8 @@ import java.util.List;
 public interface LaneSettingRepository extends JpaRepository<LaneSetting, Long> {
 
     List<LaneSetting> findAllByOrderBySortOrderAsc();
+
+    List<LaneSetting> findByAccountIdOrderBySortOrderAsc(String accountId);
+
+    void deleteByAccountId(String accountId);
 }

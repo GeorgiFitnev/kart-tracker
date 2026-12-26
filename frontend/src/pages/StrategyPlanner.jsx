@@ -22,11 +22,11 @@ import {
 
 const STORAGE_KEY = 'karttracker.pit-strategy.v1'
 
-function createDefaultPlan(timeZone = TRACKS[0].timeZone) {
+function createDefaultPlan(timeZone = TRACKS[0].timeZone, raceSetup = null) {
   return {
-    durationHours: 6,
+    durationHours: raceSetup?.durationHours ?? 6,
     category: 'PRO',
-    trackId: 'haskovo',
+    trackId: raceSetup?.trackId ?? 'haskovo',
     raceStartLocal: getDefaultRaceStart(timeZone),
     minPlannedStint: 10,
     directionRestartMinutes: 180,
@@ -47,24 +47,24 @@ function isPlan(value) {
     && value.stints.every(stint => stint && typeof stint.id === 'string')
 }
 
-function loadSavedPlan(timeZone) {
+function loadSavedPlan(timeZone, raceSetup = null) {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY)
-    if (!saved) return { plan: createDefaultPlan(timeZone), warning: '' }
+    if (!saved) return { plan: createDefaultPlan(timeZone, raceSetup), warning: '' }
     const parsed = JSON.parse(saved)
     if (!isPlan(parsed)) {
-      return { plan: createDefaultPlan(timeZone), warning: 'Saved strategy data was invalid; a new plan was loaded.' }
+      return { plan: createDefaultPlan(timeZone, raceSetup), warning: 'Saved strategy data was invalid; a new plan was loaded.' }
     }
     return {
-      plan: { ...createDefaultPlan(timeZone), ...parsed },
+      plan: { ...createDefaultPlan(timeZone, raceSetup), ...parsed },
       warning: '',
     }
   } catch (error) {
     if (error instanceof SyntaxError) {
-      return { plan: createDefaultPlan(timeZone), warning: 'Saved strategy data could not be read; a new plan was loaded.' }
+      return { plan: createDefaultPlan(timeZone, raceSetup), warning: 'Saved strategy data could not be read; a new plan was loaded.' }
     }
     if (error instanceof DOMException) {
-      return { plan: createDefaultPlan(timeZone), warning: `Local storage is unavailable: ${error.message}` }
+      return { plan: createDefaultPlan(timeZone, raceSetup), warning: `Local storage is unavailable: ${error.message}` }
     }
     throw error
   }
@@ -95,8 +95,9 @@ function sameSettings(a, b) {
   return a && b && JSON.stringify(a) === JSON.stringify(b)
 }
 
-export function StrategyPlanner({ raceLocation = null }) {
-  const [loaded] = useState(() => loadSavedPlan(raceLocation?.timeZone ?? TRACKS[0].timeZone))
+export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
+  const [loaded] = useState(() =>
+    loadSavedPlan(raceLocation?.timeZone ?? TRACKS[0].timeZone, raceSetup))
   const [plan, setPlan] = useState(loaded.plan)
   const [loadWarning] = useState(loaded.warning)
   const [saveStatus, setSaveStatus] = useState('Saving in this browser…')
@@ -120,6 +121,15 @@ export function StrategyPlanner({ raceLocation = null }) {
   const activeForecast = forecastReady ? weatherState.forecast : null
   const raceStartTimestamp = parseVenueLocalDateTime(plan.raceStartLocal, forecastLocation.timeZone)
   const raceForecastHours = getRaceForecastHours(activeForecast, raceStartTimestamp, durationHours)
+
+  useEffect(() => {
+    if (!raceSetup) return
+    setPlan(current => ({
+      ...current,
+      durationHours: raceSetup.durationHours ?? current.durationHours,
+      trackId: raceSetup.trackId ?? current.trackId,
+    }))
+  }, [raceSetup?.durationHours, raceSetup?.trackId])
 
   useEffect(() => {
     try {

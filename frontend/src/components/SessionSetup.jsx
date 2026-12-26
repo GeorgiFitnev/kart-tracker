@@ -1,15 +1,25 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import styles from './SessionSetup.module.css'
 import { LaneSettings } from './LaneSettings'
+import { detectTimingProvider } from '../utils/timing'
+import { RaceAPI } from '../services/api'
 
-export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
+export function SessionSetup({ onStart, laneNames, onSaveLaneNames, account, onLogout, authError }) {
   const [kartNumber,   setKartNumber]   = useState('')
   const [sessionName,  setSessionName]  = useState('')
-  const [timingSource, setTimingSource] = useState('APEX_TIMING')
   const [timingUrl,    setTimingUrl]    = useState('')
   const [loading,      setLoading]      = useState(false)
   const [error,        setError]        = useState(null)
   const [showLaneSettings, setShowLaneSettings] = useState(false)
+  const timingProvider = detectTimingProvider(timingUrl)
+  const [raceDurations, setRaceDurations] = useState([])
+  const [raceDurationHours, setRaceDurationHours] = useState(6)
+
+  useEffect(() => {
+    RaceAPI.getBlueprints()
+      .then(document => setRaceDurations(document.races?.map(race => race.durationHours) || []))
+      .catch(() => setRaceDurations([3, 4, 6, 7, 8, 12, 24]))
+  }, [])
 
   async function handleStart(e) {
     e.preventDefault()
@@ -20,8 +30,8 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
       await onStart(
         kartNumber.trim(),
         sessionName.trim() || `Session — Transponder #${kartNumber}`,
-        timingSource,
-        timingUrl.trim()
+        timingUrl.trim(),
+        raceDurationHours
       )
     } catch (err) {
       setError(err.message)
@@ -50,6 +60,13 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
           </div>
           <p>Endurance race management</p>
         </div>
+        {account && (
+          <div className={styles.accountBar}>
+            <span>{account.email}</span>
+            <button type="button" onClick={onLogout}>Sign out</button>
+          </div>
+        )}
+        {authError && <div className={styles.error} role="alert">{authError}</div>}
 
         <form onSubmit={handleStart} className={styles.form}>
           <div className={styles.field}>
@@ -75,33 +92,29 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
           </div>
 
           <div className={styles.field}>
-            <label>Timing Source</label>
-            <select value={timingSource} onChange={e => setTimingSource(e.target.value)}>
-              <option value="APEX_TIMING">ApexTiming</option>
-              <option value="HAMMER_TIMING">HammerTiming</option>
-              <option value="MANUAL">Manual entry</option>
-            </select>
+            <label>Live timing link</label>
+            <input
+              type="url"
+              value={timingUrl}
+              onChange={e => setTimingUrl(e.target.value)}
+              placeholder="https://live.hammertiming.com/track?session=… or wss://live-data.apex-timing.com:PORT/"
+              required
+            />
+            {timingProvider === 'APEX_TIMING' && <small>Apex Timing detected</small>}
+            {timingProvider === 'HAMMER_TIMING' && <small>HammerTiming detected</small>}
+            {timingUrl.trim() && !timingProvider && (
+              <small>Unsupported timing link. Use an Apex Timing or HammerTiming live link.</small>
+            )}
           </div>
-
-          {timingSource !== 'MANUAL' && (
-            <div className={styles.field}>
-              <label>Timing feed</label>
-              <input
-                type="text"
-                value={timingUrl}
-                onChange={e => setTimingUrl(e.target.value)}
-                placeholder={timingSource === 'HAMMER_TIMING'
-                  ? 'https://live.hammertiming.com/track?session=…'
-                  : '8013  ·  wss://…  ·  live-timing link'}
-                required
-              />
-              <small>
-                {timingSource === 'HAMMER_TIMING'
-                  ? 'Paste the HammerTiming live session page URL, including its ?session=… value.'
-                  : 'A port (e.g. 8013), a full wss:// URL, or the live-timing page link — the port is then looked up automatically. Apex uses a different port per track.'}
-              </small>
-            </div>
-          )}
+          <div className={styles.field}>
+            <label>Race duration</label>
+            <select value={raceDurationHours} onChange={event => setRaceDurationHours(Number(event.target.value))}>
+              {raceDurations.map(hours => (
+                <option key={hours} value={hours}>{hours} hours</option>
+              ))}
+            </select>
+            <small>Loads the KEB 2025 pit-stop and stint blueprint.</small>
+          </div>
 
           {error && <div className={styles.error}>{error}</div>}
 

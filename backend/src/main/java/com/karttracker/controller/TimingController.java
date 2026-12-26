@@ -2,6 +2,8 @@ package com.karttracker.controller;
 
 import com.karttracker.model.Lap;
 import com.karttracker.repository.LapRepository;
+import com.karttracker.repository.RaceSessionRepository;
+import com.karttracker.config.AuthFilter;
 import com.karttracker.service.LapComparisonService;
 import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.PitStopService;
@@ -30,35 +32,49 @@ public class TimingController {
     private final LapComparisonService lapComparisonService;
     private final PitStopService pitStopService;
     private final PitLapDetectionService pitLapDetectionService;
+    private final RaceSessionRepository raceSessionRepository;
 
     /**
      * SSE stream: GET /api/timing/{sessionId}/stream
      * Frontend subscribes here to receive real-time lap events.
      */
     @GetMapping(value = "/{sessionId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter streamLaps(@PathVariable String sessionId) {
-        return sseEmitterService.createEmitter(sessionId);
+    public ResponseEntity<SseEmitter> streamLaps(
+            @PathVariable String sessionId,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(sseEmitterService.createEmitter(sessionId));
     }
 
     /** GET /api/timing/{sessionId}/laps?kartNumber=42 */
     @GetMapping("/{sessionId}/laps")
-    public List<Lap> getLaps(
+    public ResponseEntity<List<Lap>> getLaps(
             @PathVariable String sessionId,
-            @RequestParam(required = false) String kartNumber) {
+            @RequestParam(required = false) String kartNumber,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
 
         if (kartNumber != null) {
             if (!kartNumber.isBlank()) {
                 pitLapDetectionService.detectPitLaps(sessionId, kartNumber);
             }
-            return lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber);
+            return ResponseEntity.ok(lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber));
         }
-        return lapRepository.findBySessionIdOrderByLapNumberAsc(sessionId);
+        return ResponseEntity.ok(lapRepository.findBySessionIdOrderByLapNumberAsc(sessionId));
     }
 
     @GetMapping("/{sessionId}/comparison")
     public ResponseEntity<?> getLapComparison(
             @PathVariable String sessionId,
-            @RequestParam(defaultValue = "3") int top) {
+            @RequestParam(defaultValue = "3") int top,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
         try {
             return ResponseEntity.ok(lapComparisonService.compare(sessionId, top));
         } catch (IllegalArgumentException e) {
@@ -70,7 +86,11 @@ public class TimingController {
     public ResponseEntity<?> setLapPitFlag(
             @PathVariable String sessionId,
             @PathVariable Long lapId,
-            @RequestBody PitLapRequest request) {
+            @RequestBody PitLapRequest request,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
         Optional<Lap> lapResult = lapRepository.findById(lapId);
         if (lapResult.isEmpty() || !sessionId.equals(lapResult.get().getSessionId())) {
             return ResponseEntity.notFound().build();
@@ -96,8 +116,10 @@ public class TimingController {
      * Add a manual lap (for testing without a live timing feed, or fallback entry).
      */
     @PostMapping("/manual-lap")
-    public ResponseEntity<?> addManualLap(@RequestBody ManualLapRequest req) {
-        var activeSession = liveTimingService.getActiveSession();
+    public ResponseEntity<?> addManualLap(
+            @RequestBody ManualLapRequest req,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        var activeSession = liveTimingService.getActiveSession(accountId);
         if (activeSession.isEmpty()) {
             return ResponseEntity.badRequest().body(Map.of("error", "No active session"));
         }
@@ -126,8 +148,9 @@ public class TimingController {
 
     /** GET /api/timing/status — connection status of timing sources */
     @GetMapping("/status")
-    public Map<String, Object> getTimingStatus() {
-        var active = liveTimingService.getActiveSession();
+    public Map<String, Object> getTimingStatus(
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        var active = liveTimingService.getActiveSession(accountId);
         Map<String, Object> status = new HashMap<>();
         status.put("activeSession", active.isPresent());
         status.put("sessionId", active.map(s -> s.getId()).orElse(null));
@@ -143,9 +166,10 @@ public class TimingController {
     @PostMapping("/replay")
     public ResponseEntity<?> replay(@RequestParam String source,
                                     @RequestParam String file,
-                                    @RequestParam(defaultValue = "10") double speed) {
+    @RequestParam(defaultValue = "10") double speed,
+    @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
         try {
-            liveTimingService.replay(Lap.TimingSource.valueOf(source.toUpperCase()), file, speed);
+            liveTimingService.replay(accountId, Lap.TimingSource.valueOf(source.toUpperCase()), file, speed);
             return ResponseEntity.ok(Map.of("status", "replaying", "file", file, "speed", speed));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", String.valueOf(e.getMessage())));
