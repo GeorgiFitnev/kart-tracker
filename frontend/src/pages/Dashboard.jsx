@@ -9,6 +9,8 @@ import { PitAnalysis } from '../components/PitAnalysis'
 import { LanePerformance } from '../components/LanePerformance'
 import { LapComparison } from '../components/LapComparison'
 import { RaceSetup } from '../components/RaceSetup'
+import { StrategyPlanner } from './StrategyPlanner'
+import { TRACKS } from '../utils/strategy'
 
 export function Dashboard() {
   const {
@@ -26,6 +28,15 @@ export function Dashboard() {
   const waitingTransponders = allPitStops.filter(
     stop => stop.exitTime == null && !stop.assignedLaneKartId && !stop.assignedPhysicalKartNumber
   )
+  const setupTrack = TRACKS.find(track => track.id === raceSetup?.trackId)
+  const raceLocation = setupTrack
+    ? {
+        city: setupTrack.name,
+        latitude: setupTrack.latitude,
+        longitude: setupTrack.longitude,
+        timeZone: setupTrack.timeZone,
+      }
+    : null
 
   useEffect(() => {
     if (openPitStop && !openPitStop.laneName) setTab('lanes')
@@ -99,6 +110,12 @@ export function Dashboard() {
             >
               Race Setup
             </button>
+            <button
+              className={`${styles.tab} ${tab === 'strategy' ? styles.activeTab : ''}`}
+              onClick={() => setTab('strategy')}
+            >
+              Strategy & Weather
+            </button>
           </div>
 
           <div className={styles.tabContent}>
@@ -137,6 +154,9 @@ export function Dashboard() {
             )}
             {tab === 'race' && (
               <RaceSetup setup={raceSetup} onSave={saveRaceSetup} />
+            )}
+            {tab === 'strategy' && (
+              <StrategyPlanner raceLocation={raceLocation} raceSetup={raceSetup} />
             )}
           </div>
         </div>
