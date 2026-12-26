@@ -7,7 +7,6 @@ import { LiveLapTicker } from '../components/LiveLapTicker'
 import { PitBoxButton } from '../components/PitBoxButton'
 import { PitAnalysis } from '../components/PitAnalysis'
 import { LanePerformance } from '../components/LanePerformance'
-import { LaneSettings } from '../components/LaneSettings'
 import { LapComparison } from '../components/LapComparison'
 
 export function Dashboard() {
@@ -92,12 +91,6 @@ export function Dashboard() {
                 <span className={styles.badge}>{waitingTransponders.length}</span>
               )}
             </button>
-            <button
-              className={`${styles.tab} ${tab === 'settings' ? styles.activeTab : ''}`}
-              onClick={() => setTab('settings')}
-            >
-              Lane Settings
-            </button>
           </div>
 
           <div className={styles.tabContent}>
@@ -131,10 +124,8 @@ export function Dashboard() {
                 onAssign={assignLane}
                 onAddKart={addLaneKart}
                 onRemoveKart={removeLaneKart}
+                onSaveLaneNames={saveLaneNames}
               />
-            )}
-            {tab === 'settings' && (
-              <LaneSettings laneNames={laneNames} onSave={saveLaneNames} />
             )}
           </div>
         </div>
