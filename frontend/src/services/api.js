@@ -63,6 +63,13 @@ export const LaneAPI = {
   removeKart: (id) => request(`/lanes/queue/${id}`, { method: 'DELETE' }),
 }
 
+export const RaceAPI = {
+  getBlueprints: () => request('/races/blueprints'),
+  getSetup: (sessionId) => request(`/sessions/${sessionId}/setup`),
+  saveSetup: (sessionId, body) =>
+    request(`/sessions/${sessionId}/setup`, { method: 'PUT', body: JSON.stringify(body) }),
+}
+
 // ── SSE stream ────────────────────────────────────────────────────────────
 
 export function createTimingStream(sessionId, handlers) {

@@ -55,6 +55,7 @@ public class RaceSetupController {
                 setup.getBlueprintId(),
                 setup.getTrackId(),
                 race,
+                raceBlueprintService.getDocument().path("tracks"),
                 raceSetupService.categoryOverrides(setup));
     }
 
@@ -69,5 +70,6 @@ public class RaceSetupController {
             String blueprintId,
             String trackId,
             JsonNode blueprint,
+            JsonNode tracks,
             JsonNode categoryOverrides) {}
 }

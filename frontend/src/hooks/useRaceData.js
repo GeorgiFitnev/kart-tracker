@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { SessionsAPI, TimingAPI, PitAPI, LaneAPI } from '../services/api'
+import { SessionsAPI, TimingAPI, PitAPI, LaneAPI, RaceAPI } from '../services/api'
 import { useSSE } from './useSSE'
 import { dedupeLaps, mergeLaps } from '../utils/laps'
 
@@ -18,6 +18,7 @@ export function useRaceData() {
   const [comparisonLoading, setComparisonLoading] = useState(false)
   const [loading, setLoading]       = useState(true)
   const [error, setError]           = useState(null)
+  const [raceSetup, setRaceSetup] = useState(null)
 
   const refreshPitStops = useCallback(async (sessionId, kartNumber) => {
     const [ownStops, allStops] = await Promise.all([
@@ -57,14 +58,16 @@ export function useRaceData() {
       setLaneKarts(availableKarts || [])
 
       if (active) {
-        const [lapsData, stopsData, allStopsData] = await Promise.all([
+        const [lapsData, stopsData, allStopsData, setup] = await Promise.all([
           TimingAPI.getLaps(active.id, active.kartNumber),
           PitAPI.getStops(active.id, active.kartNumber),
           PitAPI.getStops(active.id),
+          RaceAPI.getSetup(active.id).catch(() => null),
         ])
         setLaps(dedupeLaps(lapsData || []))
         setPitStops(stopsData || [])
         setAllPitStops(allStopsData || [])
+        setRaceSetup(setup)
 
         // Check for open pit stop
         const open = await PitAPI.getOpen(active.id, active.kartNumber).catch(() => null)
@@ -167,8 +170,13 @@ export function useRaceData() {
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
-  const startSession = useCallback(async (kartNumber, sessionName, timingUrl) => {
-    const newSession = await SessionsAPI.start({ kartNumber, sessionName, timingUrl })
+  const startSession = useCallback(async (kartNumber, sessionName, timingUrl, raceDurationHours) => {
+    const newSession = await SessionsAPI.start({
+      kartNumber,
+      sessionName,
+      timingUrl,
+      raceDurationHours,
+    })
     setSession(newSession)
     setLaps([])
     setPitStops([])
@@ -176,6 +184,7 @@ export function useRaceData() {
     setPitWindows([])
     setOpenPitStop(null)
     setLapComparison(null)
+    setRaceSetup(await RaceAPI.getSetup(newSession.id).catch(() => null))
     return newSession
   }, [])
 
@@ -236,6 +245,13 @@ export function useRaceData() {
     return savedNames
   }, [refreshLaneQueue])
 
+  const saveRaceSetup = useCallback(async (body) => {
+    if (!session) return null
+    const setup = await RaceAPI.saveSetup(session.id, body)
+    setRaceSetup(setup)
+    return setup
+  }, [session])
+
   const addManualLap = useCallback(async (lapTimeMs) => {
     return TimingAPI.addManualLap({ lapTimeMs })
   }, [])
@@ -256,9 +272,10 @@ export function useRaceData() {
     // derived
     avgLapMs, bestLapMs, cleanLaps,
     lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
+    raceSetup,
     // actions
     startSession, finishSession, enterBox, exitBox, addManualLap,
-    assignLane, saveLaneNames, addLaneKart, removeLaneKart,
+    assignLane, saveLaneNames, saveRaceSetup, addLaneKart, removeLaneKart,
     setLapPitFlag,
     laneNames,
     reload: loadSession,

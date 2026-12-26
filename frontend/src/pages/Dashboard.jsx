@@ -8,6 +8,7 @@ import { PitBoxButton } from '../components/PitBoxButton'
 import { PitAnalysis } from '../components/PitAnalysis'
 import { LanePerformance } from '../components/LanePerformance'
 import { LapComparison } from '../components/LapComparison'
+import { RaceSetup } from '../components/RaceSetup'
 
 export function Dashboard() {
   const {
@@ -17,6 +18,7 @@ export function Dashboard() {
     startSession, finishSession, enterBox, exitBox, reload,
     assignLane, laneNames, saveLaneNames, addLaneKart, removeLaneKart, setLapPitFlag,
     lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
+    raceSetup, saveRaceSetup,
   } = useRaceData()
 
   const [tab, setTab] = useState('live')
@@ -91,6 +93,12 @@ export function Dashboard() {
                 <span className={styles.badge}>{waitingTransponders.length}</span>
               )}
             </button>
+            <button
+              className={`${styles.tab} ${tab === 'race' ? styles.activeTab : ''}`}
+              onClick={() => setTab('race')}
+            >
+              Race Setup
+            </button>
           </div>
 
           <div className={styles.tabContent}>
@@ -126,6 +134,9 @@ export function Dashboard() {
                 onRemoveKart={removeLaneKart}
                 onSaveLaneNames={saveLaneNames}
               />
+            )}
+            {tab === 'race' && (
+              <RaceSetup setup={raceSetup} onSave={saveRaceSetup} />
             )}
           </div>
         </div>

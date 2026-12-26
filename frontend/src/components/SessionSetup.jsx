@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import styles from './SessionSetup.module.css'
 import { LaneSettings } from './LaneSettings'
 import { detectTimingProvider } from '../utils/timing'
+import { RaceAPI } from '../services/api'
 
 export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
   const [kartNumber,   setKartNumber]   = useState('')
@@ -11,6 +12,14 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
   const [error,        setError]        = useState(null)
   const [showLaneSettings, setShowLaneSettings] = useState(false)
   const timingProvider = detectTimingProvider(timingUrl)
+  const [raceDurations, setRaceDurations] = useState([])
+  const [raceDurationHours, setRaceDurationHours] = useState(6)
+
+  useEffect(() => {
+    RaceAPI.getBlueprints()
+      .then(document => setRaceDurations(document.races?.map(race => race.durationHours) || []))
+      .catch(() => setRaceDurations([3, 4, 6, 7, 8, 12, 24]))
+  }, [])
 
   async function handleStart(e) {
     e.preventDefault()
@@ -21,7 +30,8 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
       await onStart(
         kartNumber.trim(),
         sessionName.trim() || `Session — Transponder #${kartNumber}`,
-        timingUrl.trim()
+        timingUrl.trim(),
+        raceDurationHours
       )
     } catch (err) {
       setError(err.message)
@@ -88,6 +98,15 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames }) {
             {timingUrl.trim() && !timingProvider && (
               <small>Unsupported timing link. Use an Apex Timing or HammerTiming live link.</small>
             )}
+          </div>
+          <div className={styles.field}>
+            <label>Race duration</label>
+            <select value={raceDurationHours} onChange={event => setRaceDurationHours(Number(event.target.value))}>
+              {raceDurations.map(hours => (
+                <option key={hours} value={hours}>{hours} hours</option>
+              ))}
+            </select>
+            <small>Loads the KEB 2025 pit-stop and stint blueprint.</small>
           </div>
 
           {error && <div className={styles.error}>{error}</div>}
