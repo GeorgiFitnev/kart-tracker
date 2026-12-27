@@ -124,6 +124,10 @@ Scheduled cleanup defaults to Wednesday 03:00 Europe/Sofia and preserves active 
 activity inside the configured 12-hour protection window. Cleanup endpoints support dry runs and
 never remove users, auth sessions, entitlements, or lane names.
 
+The Live timing tab embeds the original public timing page URL saved on the session. The iframe
+remains mounted while hidden and is sandboxed; providers that block framing can be opened directly
+when an external-link fallback is added by the deployment.
+
 Useful commands:
 
 ```bash
