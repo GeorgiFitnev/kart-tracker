@@ -5,3 +5,4 @@
 - Apex Pits parsing accepts the documented pipe/line-oriented Statistics shape and preserves every parsed column; no live Los Santos capture was available in this workspace, so the test fixture is synthetic and must be replaced with a redacted real response before production tuning.
 - Feed connections are grouped by provider plus normalized feed URL. Reconnect and close decisions operate on the connection subscription set; session transponder filtering remains session-local.
 - Presence is considered active when an SSE emitter is connected or the session was updated by an API call within the previous five minutes. API activity updates are best-effort and may be throttled by deployment load.
+- Billing enforcement is off by default. An account with no entitlement is always allowed until the feature flag is enabled; manual grants reset sessions-used to zero.

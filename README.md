@@ -116,6 +116,10 @@ Administrators can list active users, sessions, and accounts through `/api/admin
 termination is admin-only; normal dashboard reads allow administrators to view a session as read-only
 while write endpoints remain owner-only.
 
+Billing enforcement is disabled by default (`karttracker.billing.enforced=false`). When enabled,
+manual administrator grants control plan, expiry, and optional session limits; the billing webhook
+is reserved for a future provider and currently returns 501.
+
 Useful commands:
 
 ```bash

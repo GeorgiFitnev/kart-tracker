@@ -4,6 +4,19 @@ CREATE DATABASE IF NOT EXISTS karttracker
 
 USE karttracker;
 
+CREATE TABLE IF NOT EXISTS entitlements (
+    user_id VARCHAR(255) NOT NULL,
+    plan VARCHAR(255),
+    status VARCHAR(255),
+    valid_from DATETIME(6),
+    valid_until DATETIME(6),
+    session_limit INT,
+    sessions_used INT,
+    source VARCHAR(16),
+    note VARCHAR(500),
+    PRIMARY KEY (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS race_sessions (
     id VARCHAR(255) NOT NULL,
     owner_id VARCHAR(255),

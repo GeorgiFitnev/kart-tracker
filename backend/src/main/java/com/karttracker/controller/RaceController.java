@@ -9,6 +9,7 @@ import com.karttracker.service.RaceSetupService;
 import com.karttracker.config.AuthFilter;
 import com.karttracker.repository.AccountRepository;
 import com.karttracker.model.Account;
+import com.karttracker.service.EntitlementService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +26,7 @@ public class RaceController {
     private final RaceSessionRepository sessionRepository;
     private final RaceSetupService raceSetupService;
     private final AccountRepository accountRepository;
+    private final EntitlementService entitlementService;
 
     @GetMapping
     public List<RaceSession> listSessions(@RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
@@ -56,6 +58,15 @@ public class RaceController {
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
         try {
             TimingSourceDetector.detect(req.timingUrl());
+            Account account = accountRepository.findById(accountId).orElse(null);
+            if (account != null) {
+                var check = entitlementService.check(account);
+                if (!check.allowed()) {
+                    return ResponseEntity.status(402).body(Map.of(
+                            "code", "SUBSCRIPTION_REQUIRED",
+                            "reason", check.reason()));
+                }
+            }
             RaceSession session = liveTimingService.startSession(
                     accountId,
                     req.kartNumber(),
@@ -65,6 +76,7 @@ public class RaceController {
             if (req.raceDurationHours() != null) {
                 raceSetupService.initialize(session.getId(), req.raceDurationHours());
             }
+            if (account != null) entitlementService.countSession(account);
             return ResponseEntity.ok(session);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", String.valueOf(e.getMessage())));
