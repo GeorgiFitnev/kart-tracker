@@ -61,13 +61,24 @@ public class PitLapDetectionService {
                     .filter(candidate -> candidate.getEntryLapNumber().equals(row.lapNumber()))
                     .findFirst().orElse(null);
             if (stop == null) {
+                Lap pitLap = lapRepository.findBySessionIdAndKartNumberAndLapNumber(
+                        sessionId, kartNumber, row.lapNumber()).orElse(null);
+                java.time.Instant pitAt = pitLap == null || pitLap.getTimestamp() == null
+                        ? java.time.Instant.now()
+                        : pitLap.getTimestamp();
                 stop = PitStop.builder()
                         .sessionId(sessionId)
                         .kartNumber(kartNumber)
                         .entryLapNumber(row.lapNumber())
-                        .entryTime(java.time.Instant.now())
+                        .exitLapNumber(row.lapNumber())
+                        .entryTime(pitAt)
+                        .exitTime(pitAt)
                         .notes("Detected from timing Pits section")
                         .build();
+            } else if (stop.getExitTime() == null
+                    && "Detected from timing Pits section".equals(stop.getNotes())) {
+                stop.setExitLapNumber(row.lapNumber());
+                stop.setExitTime(stop.getEntryTime());
             }
             pitStopRepository.save(stop);
         }

@@ -168,11 +168,15 @@ public class PitStopService {
         return window;
     }
 
+    @Transactional
     public List<PitStop> getPitStops(String sessionId, String kartNumber) {
+        ensureHistoricalPitStops(sessionId, kartNumber);
         return pitStopRepository.findBySessionIdAndKartNumberOrderByEntryTimeAsc(sessionId, kartNumber);
     }
 
+    @Transactional
     public List<PitStop> getAllPitStops(String sessionId) {
+        ensureHistoricalPitStops(sessionId, null);
         return pitStopRepository.findBySessionIdOrderByEntryTimeAsc(sessionId);
     }
 
@@ -275,7 +279,31 @@ public class PitStopService {
     }
 
     public List<LapWindowDto> getAllWindows(String sessionId, String kartNumber) {
+        ensureHistoricalPitStops(sessionId, kartNumber);
         return lapAnalysisService.computeAllWindows(sessionId, kartNumber);
+    }
+
+    private void ensureHistoricalPitStops(String sessionId, String kartNumber) {
+        List<Lap> candidateLaps = kartNumber == null
+                ? lapRepository.findBySessionIdOrderByLapNumberAsc(sessionId)
+                : lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber);
+        for (Lap lap : candidateLaps) {
+            if (!lap.isPitLap() || lap.isPitLapAutoDetected()) continue;
+            boolean stopExists = pitStopRepository
+                    .findBySessionIdAndKartNumberOrderByEntryTimeAsc(sessionId, lap.getKartNumber()).stream()
+                    .anyMatch(stop -> stop.getEntryLapNumber().equals(lap.getLapNumber()));
+            if (stopExists) continue;
+            Instant pitAt = lap.getTimestamp() == null ? Instant.now() : lap.getTimestamp();
+            pitStopRepository.save(PitStop.builder()
+                    .sessionId(sessionId)
+                    .kartNumber(lap.getKartNumber())
+                    .entryLapNumber(lap.getLapNumber())
+                    .exitLapNumber(lap.getLapNumber())
+                    .entryTime(pitAt)
+                    .exitTime(pitAt)
+                    .notes("Reconstructed from stored pit lap")
+                    .build());
+        }
     }
 
     public Optional<PitStop> getOpenPitStop(String sessionId, String kartNumber) {

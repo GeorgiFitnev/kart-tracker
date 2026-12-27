@@ -16,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -147,6 +148,37 @@ class PitStopServiceTest {
 
         assertTrue(pitStopService.isPitLap("session", "42", 5));
         assertTrue(pitStopService.isPitLap("session", "42", 6));
+    }
+
+    @Test
+    void loadsHistoricalPitStopFromPersistedProviderPitLap() {
+        Lap historicalPitLap = Lap.builder()
+                .id(11L)
+                .sessionId("session")
+                .kartNumber("42")
+                .lapNumber(8)
+                .lapTimeMs(180_000L)
+                .timestamp(Instant.parse("2026-01-01T10:08:00Z"))
+                .pitLap(true)
+                .pitLapSource(Lap.PitLapSource.PROVIDER)
+                .build();
+        when(lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc("session", "42"))
+                .thenReturn(List.of(historicalPitLap));
+        AtomicReference<PitStop> savedStop = new AtomicReference<>();
+        when(pitStopRepository.findBySessionIdAndKartNumberOrderByEntryTimeAsc("session", "42"))
+                .thenReturn(List.of())
+                .thenAnswer(invocation -> List.of(savedStop.get()));
+        when(pitStopRepository.save(any(PitStop.class))).thenAnswer(invocation -> {
+            savedStop.set(invocation.getArgument(0));
+            return savedStop.get();
+        });
+
+        pitStopService.getPitStops("session", "42");
+
+        verify(pitStopRepository).save(any(PitStop.class));
+        assertEquals(8, savedStop.get().getEntryLapNumber());
+        assertEquals(8, savedStop.get().getExitLapNumber());
+        assertEquals(savedStop.get().getEntryTime(), savedStop.get().getExitTime());
     }
 
     @Test

@@ -292,6 +292,10 @@ lane queue and its final completed stint is recorded.
 
 ## Lap Analysis — How It Works
 
+Historical pit stops are rebuilt on session reads from persisted pit-lap flags. Pit analysis compares
+the five clean laps before a stop with the next five clean laps after it, excluding the pit lap and
+the first out-lap.
+
 When a pit stop closes (automatically from Apex Timing or manually from the pit crew), the backend:
 
 1. Finds the N laps **before** the pit entry lap (`pre-pit-window`, default 3)
