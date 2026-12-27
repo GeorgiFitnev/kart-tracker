@@ -8,6 +8,7 @@ import com.karttracker.repository.LapRepository;
 import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.SseEmitterService;
+import com.karttracker.service.DataCleanupService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +28,7 @@ public class AdminController {
     private final LapRepository lapRepository;
     private final LiveTimingService liveTimingService;
     private final SseEmitterService sseEmitterService;
+    private final DataCleanupService dataCleanupService;
 
     @GetMapping("/sessions/active-now")
     public ResponseEntity<?> activeNow(
@@ -81,6 +83,21 @@ public class AdminController {
         if (raceSessionRepository.findById(id).isEmpty()) return ResponseEntity.notFound().build();
         liveTimingService.finishSession(id);
         return ResponseEntity.ok(Map.of("status", "terminated", "sessionId", id));
+    }
+
+    @GetMapping("/cleanup/status")
+    public ResponseEntity<?> cleanupStatus(
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (!isAdmin(accountId)) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(dataCleanupService.status());
+    }
+
+    @PostMapping("/cleanup/run")
+    public ResponseEntity<?> cleanupRun(
+            @RequestParam(defaultValue = "true") boolean dryRun,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (!isAdmin(accountId)) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(dataCleanupService.run(dryRun));
     }
 
     private boolean isAdmin(String accountId) {

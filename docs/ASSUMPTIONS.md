@@ -6,3 +6,4 @@
 - Feed connections are grouped by provider plus normalized feed URL. Reconnect and close decisions operate on the connection subscription set; session transponder filtering remains session-local.
 - Presence is considered active when an SSE emitter is connected or the session was updated by an API call within the previous five minutes. API activity updates are best-effort and may be throttled by deployment load.
 - Billing enforcement is off by default. An account with no entitlement is always allowed until the feature flag is enabled; manual grants reset sessions-used to zero.
+- Cleanup assumes a single backend instance and protects active sessions by status plus recent activity. Lane settings and account/billing/auth records are retained.

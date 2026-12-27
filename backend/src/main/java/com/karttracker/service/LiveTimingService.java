@@ -92,6 +92,7 @@ public class LiveTimingService {
                 .timingSource(timingSource)
                 .timingUrl(resolvedUrl == null || resolvedUrl.isBlank() ? null : resolvedUrl.trim())
                 .timingOrigin(timingOrigin)
+                .originalPageUrl(timingUrl)
                 .status(RaceSession.SessionStatus.ACTIVE)
                 .createdAt(Instant.now())
                 .startedAt(Instant.now())

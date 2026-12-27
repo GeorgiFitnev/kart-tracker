@@ -120,6 +120,10 @@ Billing enforcement is disabled by default (`karttracker.billing.enforced=false`
 manual administrator grants control plan, expiry, and optional session limits; the billing webhook
 is reserved for a future provider and currently returns 501.
 
+Scheduled cleanup defaults to Wednesday 03:00 Europe/Sofia and preserves active sessions with
+activity inside the configured 12-hour protection window. Cleanup endpoints support dry runs and
+never remove users, auth sessions, entitlements, or lane names.
+
 Useful commands:
 
 ```bash
