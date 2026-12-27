@@ -9,3 +9,4 @@
 - Cleanup assumes a single backend instance and protects active sessions by status plus recent activity. Lane settings and account/billing/auth records are retained.
 - Live timing embedding stores the submitted page URL rather than the resolved WebSocket URL. Frame refusal is provider-controlled and the UI does not proxy or scrape timing pages.
 - Lane dropdown and queue clipping is addressed with the dashboard flex chain, internal queue scrolling, and the existing mobile tab layout; fixed dropdown portals are left unnecessary because lane assignment controls are inline.
+- Lane auto-assignment samples a configured lane and retries only if no available kart exists. Reset is session-scoped and starts from the current lane-name settings; performance history remains archived outside the active queue.

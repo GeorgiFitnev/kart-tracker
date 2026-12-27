@@ -93,6 +93,27 @@ public class LaneQueueService {
                 .forEach(laneKartRepository::delete);
     }
 
+    @Transactional
+    public void resetForSession(String sessionId, int kartsPerLine) {
+        resetForSession(sessionId);
+        String accountId = accountIdForSession(sessionId);
+        int count = Math.max(0, Math.min(20, kartsPerLine));
+        List<String> lanes = laneSettingsService.getLaneNames(accountId);
+        for (String lane : lanes) {
+            for (int i = 0; i < count; i++) {
+                laneKartRepository.save(LaneKart.builder()
+                        .trackingKey(UUID.randomUUID().toString())
+                        .sessionId(sessionId)
+                        .accountId(accountId)
+                        .laneName(lane)
+                        .available(true)
+                        .inBox(false)
+                        .queuedAt(Instant.now())
+                        .build());
+            }
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<LaneQueueKartDto> getQueueKarts() {
         return laneKartRepository.findAllByAvailableTrueOrInBoxTrueOrderByLaneNameAscQueuedAtAscIdAsc().stream()

@@ -335,6 +335,7 @@ public class PitStopService {
         pitStop.setAssignedLaneKartId(physicalKart.id());
         pitStop.setAssignedLaneKartTeamName(physicalKart.lastTeamName());
         pitStop.setAssignedLaneKartTransponderNumber(physicalKart.lastTransponderNumber());
+        pitStop.setAssignedBy(PitStop.AssignedBy.MANUAL);
         return pitStopRepository.save(pitStop);
     }
 

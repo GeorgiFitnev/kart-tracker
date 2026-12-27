@@ -98,6 +98,13 @@ public class PitStop {
 
     /** Number of laps in the completed physical-kart stint */
     private Integer stintLapCount;
+    @Enumerated(EnumType.STRING)
+    private AssignedBy assignedBy;
+
+    public enum AssignedBy {
+        AUTO_RANDOM,
+        MANUAL
+    }
 
     /** Box duration in milliseconds (exitTime - entryTime) */
     public Long getBoxDurationMs() {

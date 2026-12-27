@@ -132,6 +132,9 @@ The Lane Performance view keeps pit-line configuration and long kart queues insi
 regions. The dashboard flex chain preserves a minimum height of zero so the lane panel can be
 scrolled instead of clipped.
 
+Lane assignments support a 30-second server-side random auto-assignment fallback. The session lane
+reset endpoint restores 3 or a configured 0-20 karts per line and clears the session queue state.
+
 Useful commands:
 
 ```bash

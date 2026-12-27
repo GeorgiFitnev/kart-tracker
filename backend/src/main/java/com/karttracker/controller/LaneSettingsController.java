@@ -72,6 +72,21 @@ public class LaneSettingsController {
         }
     }
 
+    @PostMapping("/reset")
+    public ResponseEntity<?> resetKarts(
+            @RequestParam(defaultValue = "3") int kartsPerLine,
+            @RequestParam(required = false) String sessionId,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        try {
+            String resolved = resolveSessionId(sessionId, accountId);
+            if (resolved == null) return ResponseEntity.badRequest().body(Map.of("error", "No active session"));
+            laneQueueService.resetForSession(resolved, kartsPerLine);
+            return ResponseEntity.ok(Map.of("sessionId", resolved, "kartsPerLine", kartsPerLine));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     private String resolveSessionId(String sessionId, String accountId) {
         if (sessionId != null && !sessionId.isBlank()) {
             if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isPresent()) return sessionId;
