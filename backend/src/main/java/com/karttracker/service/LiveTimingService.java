@@ -29,6 +29,7 @@ public class LiveTimingService {
     private final AccountRepository accountRepository;
     private final PitStopService pitStopService;
     private final LaneQueueService laneQueueService;
+    private final FeedConnectionManager feedConnectionManager;
     private final ConcurrentHashMap<String, TimingWebSocketClient> clients = new ConcurrentHashMap<>();
 
     @Autowired
@@ -173,22 +174,36 @@ public class LiveTimingService {
 
     private TimingWebSocketClient clientFor(RaceSession session) {
         return clients.computeIfAbsent(session.getId(), ignored -> {
-            TimingWebSocketClient client;
-            if (session.getTimingSource() == Lap.TimingSource.APEX_TIMING) {
-                client = apexClientProvider == null ? apexTimingClient : apexClientProvider.getObject();
-            } else if (session.getTimingSource() == Lap.TimingSource.HAMMER_TIMING) {
-                client = hammerClientProvider == null ? hammerTimingClient : hammerClientProvider.getObject();
-            } else {
-                throw new IllegalArgumentException("Manual sessions do not have a timing client");
+            if (feedConnectionManager == null) {
+                TimingWebSocketClient client;
+                if (session.getTimingSource() == Lap.TimingSource.APEX_TIMING) {
+                    client = apexClientProvider == null ? apexTimingClient : apexClientProvider.getObject();
+                } else if (session.getTimingSource() == Lap.TimingSource.HAMMER_TIMING) {
+                    client = hammerClientProvider == null ? hammerTimingClient : hammerClientProvider.getObject();
+                } else {
+                    throw new IllegalArgumentException("Manual sessions do not have a timing client");
+                }
+                client.setSessionId(session.getId());
+                return client;
             }
-            client.setSessionId(session.getId());
+            TimingWebSocketClient client = feedConnectionManager.subscribe(
+                    session.getTimingSource(),
+                    session.getTimingUrl(),
+                    session.getId(),
+                    session.getTimingOrigin());
             return client;
         });
     }
 
     private void disconnectSession(String sessionId) {
+        if (feedConnectionManager != null) sessionRepository.findById(sessionId).ifPresent(session -> {
+            if (session.getTimingUrl() != null) {
+                feedConnectionManager.unsubscribe(
+                        session.getTimingSource(), session.getTimingUrl(), sessionId);
+            }
+        });
         TimingWebSocketClient client = clients.remove(sessionId);
-        if (client != null) client.disconnect();
+        if (client != null && client.subscribedSessionIds().isEmpty()) client.disconnect();
     }
 
     private List<RaceSession> activeSessions(String ownerId) {

@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 
 /**
  * Base class for the live timing WebSocket clients.
@@ -89,6 +90,7 @@ public abstract class TimingWebSocketClient {
 
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private volatile String sessionId;
+    private final Set<String> subscribedSessionIds = ConcurrentHashMap.newKeySet();
     private volatile WebSocket webSocket;
     private volatile ScheduledFuture<?> keepAliveTask;
     private final AtomicBoolean connected = new AtomicBoolean(false);
@@ -170,6 +172,27 @@ public abstract class TimingWebSocketClient {
 
     public final void setSessionId(String sessionId) {
         this.sessionId = sessionId;
+        if (sessionId != null) this.subscribedSessionIds.add(sessionId);
+    }
+
+    public final void subscribeSession(String sessionId) {
+        if (sessionId != null) {
+            this.subscribedSessionIds.add(sessionId);
+            if (this.sessionId == null) this.sessionId = sessionId;
+        }
+    }
+
+    public final void unsubscribeSession(String sessionId) {
+        if (sessionId != null) {
+            subscribedSessionIds.remove(sessionId);
+            if (sessionId.equals(this.sessionId)) {
+                this.sessionId = subscribedSessionIds.stream().findFirst().orElse(null);
+            }
+        }
+    }
+
+    public final Set<String> subscribedSessionIds() {
+        return Set.copyOf(subscribedSessionIds);
     }
 
     protected final String getSessionId() {
@@ -297,6 +320,18 @@ public abstract class TimingWebSocketClient {
     }
 
     private void processFeedResult(FeedResult result, boolean historicalReplay, String expectedSessionId) {
+        Set<String> targets = subscribedSessionIds.isEmpty()
+                ? (sessionId == null ? Set.of() : Set.of(sessionId))
+                : Set.copyOf(subscribedSessionIds);
+        for (String targetSessionId : targets) {
+            if (expectedSessionId != null && !expectedSessionId.equals(targetSessionId)) continue;
+            this.sessionId = targetSessionId;
+            processFeedResultForSession(result, historicalReplay, targetSessionId);
+        }
+    }
+
+    private void processFeedResultForSession(
+            FeedResult result, boolean historicalReplay, String expectedSessionId) {
         if (result == null || (result.laps().isEmpty() && result.pit().isEmpty()
                 && result.pitCounts().isEmpty())) return;
 

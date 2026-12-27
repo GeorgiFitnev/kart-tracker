@@ -40,11 +40,10 @@ public class LaneSettingsController {
 
     @GetMapping("/queue")
     public List<LaneQueueKartDto> getQueueKarts(
+            @RequestParam(required = false) String sessionId,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
-        String sessionId = raceSessionRepository
-                .findByOwnerIdAndStatus(accountId, com.karttracker.model.RaceSession.SessionStatus.ACTIVE)
-                .map(session -> session.getId()).orElse(null);
-        return laneQueueService.getQueueKartsForAccount(accountId, sessionId);
+        String resolved = resolveSessionId(sessionId, accountId);
+        return laneQueueService.getQueueKartsForAccount(accountId, resolved);
     }
 
     @PostMapping("/queue")
@@ -52,10 +51,8 @@ public class LaneSettingsController {
             @RequestBody LaneKartRequest request,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
         try {
-            String sessionId = raceSessionRepository
-                    .findByOwnerIdAndStatus(accountId, com.karttracker.model.RaceSession.SessionStatus.ACTIVE)
-                    .map(session -> session.getId()).orElse(null);
-            return ResponseEntity.ok(laneQueueService.addKartForAccount(accountId, sessionId, request.laneName()));
+            String resolved = resolveSessionId(request.sessionId(), accountId);
+            return ResponseEntity.ok(laneQueueService.addKartForAccount(accountId, resolved, request.laneName()));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -64,18 +61,32 @@ public class LaneSettingsController {
     @DeleteMapping("/queue/{id}")
     public ResponseEntity<?> removeKartFromQueue(
             @PathVariable Long id,
+            @RequestParam(required = false) String sessionId,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
         try {
-            String sessionId = raceSessionRepository
-                    .findByOwnerIdAndStatus(accountId, com.karttracker.model.RaceSession.SessionStatus.ACTIVE)
-                    .map(session -> session.getId()).orElse(null);
-            laneQueueService.removeAvailableKart(id, accountId, sessionId);
+            String resolved = resolveSessionId(sessionId, accountId);
+            laneQueueService.removeAvailableKart(id, accountId, resolved);
             return ResponseEntity.noContent().build();
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
+    private String resolveSessionId(String sessionId, String accountId) {
+        if (sessionId != null && !sessionId.isBlank()) {
+            if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isPresent()) return sessionId;
+            throw new IllegalArgumentException("Session not found");
+        }
+        return raceSessionRepository
+                .findByOwnerIdAndStatus(accountId, com.karttracker.model.RaceSession.SessionStatus.ACTIVE)
+                .map(com.karttracker.model.RaceSession::getId)
+                .orElse(null);
+    }
+
     public record LaneSettingsRequest(List<String> lanes) {}
-    public record LaneKartRequest(String laneName) {}
+    public record LaneKartRequest(String laneName, String sessionId) {
+        public LaneKartRequest(String laneName) {
+            this(laneName, null);
+        }
+    }
 }
