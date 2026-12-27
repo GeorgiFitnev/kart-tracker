@@ -2,7 +2,7 @@ import styles from './StatsBar.module.css'
 import { formatMs } from '../utils/format'
 
 export function StatsBar({ session, laps, pitStops, avgLapMs, bestLapMs }) {
-  const totalLaps  = laps.filter(l => !l.pitLap).length
+  const totalLaps  = laps.length
   const pitCount   = Math.max(session?.reportedPitStopCount ?? 0, pitStops.length)
 
   return (

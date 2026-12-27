@@ -58,6 +58,17 @@ class ApexFrameParserTest {
     }
 
     @Test
+    void changedTimeWithUnchangedLapCounterCorrectsCurrentLapInsteadOfCreatingDuplicateNumber() {
+        ApexFrameParser p = initialised();
+
+        assertEquals(16, p.parse("r95480c9|in|16\nr95480|*|55937|").get(0).lapNumber());
+        ApexFrameParser.ParsedLap correction = p.parse("r95480|*|56001|").get(0);
+
+        assertEquals(16, correction.lapNumber());
+        assertEquals(56001L, correction.lapTimeMs());
+    }
+
+    @Test
     void severalKartsInOneMessage() {
         ApexFrameParser p = initialised();
         List<ApexFrameParser.ParsedLap> laps = p.parse("r95480|*|61123|\nr95469|*|123160|");

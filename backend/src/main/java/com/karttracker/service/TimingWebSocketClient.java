@@ -370,7 +370,20 @@ public abstract class TimingWebSocketClient {
                         session.getId(), lap.getKartNumber(), lap.getLapNumber());
                 if (existing.isPresent()) {
                     Lap stored = existing.get();
-                    if (!historicalReplay || stored.getSource() != getSource()) {
+                    if (stored.getSource() == getSource()) {
+                        boolean unchanged = Objects.equals(stored.getLapTimeMs(), lap.getLapTimeMs())
+                                && Objects.equals(stored.getCategoryColor(), lap.getCategoryColor())
+                                && (!lap.isPitLap() || stored.isPitLap());
+                        if (unchanged) continue;
+                        stored.setLapTimeMs(lap.getLapTimeMs());
+                        stored.setCategoryColor(lap.getCategoryColor());
+                        if (lap.isPitLap()) {
+                            stored.setPitLap(true);
+                            stored.setPitLapAutoDetected(false);
+                            stored.setPitLapManuallySet(false);
+                            stored.setPitLapSource(lap.getPitLapSource());
+                        }
+                    } else if (!historicalReplay || stored.getSource() == Lap.TimingSource.MANUAL) {
                         if (!lap.isPitLap() || (stored.isPitLap() && !stored.isPitLapAutoDetected())) continue;
                         stored.setPitLap(true);
                         stored.setPitLapAutoDetected(false);
@@ -387,6 +400,7 @@ public abstract class TimingWebSocketClient {
                             stored.setPitLap(true);
                             stored.setPitLapAutoDetected(false);
                             stored.setPitLapManuallySet(false);
+                            stored.setPitLapSource(lap.getPitLapSource());
                         }
                     }
                     saved = lapRepository.save(stored);
