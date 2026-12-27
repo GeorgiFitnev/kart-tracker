@@ -128,6 +128,10 @@ The Live timing tab embeds the original public timing page URL saved on the sess
 remains mounted while hidden and is sandboxed; providers that block framing can be opened directly
 when an external-link fallback is added by the deployment.
 
+The Lane Performance view keeps pit-line configuration and long kart queues inside scrollable
+regions. The dashboard flex chain preserves a minimum height of zero so the lane panel can be
+scrolled instead of clipped.
+
 Useful commands:
 
 ```bash
