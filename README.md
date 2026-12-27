@@ -100,6 +100,11 @@ Create an account or sign in before starting a race. Email addresses are unique,
 its own sessions, lane settings, and live timing feed; starting another race only ends that account's
 previous active race.
 
+Temporary passwordless login is enabled by default (`karttracker.auth.passwordless=true`). Any password
+(including an empty value) is accepted, and the first login creates the account. The email
+`karttraker@gmail.com` receives the `ADMIN` role; this is configurable with
+`karttracker.admin.email`. Set passwordless mode to `false` before relying on password authentication.
+
 Useful commands:
 
 ```bash

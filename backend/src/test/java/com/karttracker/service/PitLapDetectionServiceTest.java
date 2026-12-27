@@ -7,6 +7,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,6 +31,11 @@ class PitLapDetectionServiceTest {
 
     @InjectMocks
     private PitLapDetectionService detector;
+
+    @BeforeEach
+    void enableFallbackForHeuristicFallbackTests() {
+        ReflectionTestUtils.setField(detector, "heuristicEnabled", true);
+    }
 
     @Test
     void detectsTeamEightPitLapsThatAreAtLeastTenPercentShorterThanNearbyLaps() {

@@ -9,6 +9,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
+import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -20,16 +23,31 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
 
-    private static final int SESSION_DAYS = 14;
+    private static final int SESSION_DAYS = 30;
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final BCryptPasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder(12);
 
     private final AccountRepository accountRepository;
     private final AuthSessionRepository authSessionRepository;
+
+    @Value("${karttracker.auth.passwordless:true}")
+    private boolean passwordless;
+
+    @Value("${karttracker.admin.email:karttraker@gmail.com}")
+    private String adminEmail;
+
+    @PostConstruct
+    public void warnAboutPasswordlessLogin() {
+        if (passwordless) {
+            log.warn("TEMPORARY: passwordless login is ON. Anyone typing {} gets administrator rights.",
+                    adminEmail);
+        }
+    }
 
     @Transactional
     public LoginResult register(String emailInput, String password) {
@@ -40,6 +58,8 @@ public class AuthService {
                 .email(email)
                 .passwordHash(PASSWORD_ENCODER.encode(password))
                 .createdAt(Instant.now())
+                .role(email.equalsIgnoreCase(adminEmail) ? Account.Role.ADMIN : Account.Role.USER)
+                .enabled(true)
                 .build();
         try {
             accountRepository.saveAndFlush(account);
@@ -52,12 +72,31 @@ public class AuthService {
     @Transactional
     public LoginResult login(String emailInput, String password) {
         String email = normalizeEmail(emailInput);
-        if (password == null || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+        Account account = accountRepository.findByEmail(email).orElseGet(() -> {
+            if (passwordless) {
+                return accountRepository.save(Account.builder()
+                        .id(UUID.randomUUID().toString())
+                        .email(email)
+                        .passwordHash(null)
+                        .createdAt(Instant.now())
+                        .role(email.equalsIgnoreCase(adminEmail) ? Account.Role.ADMIN : Account.Role.USER)
+                        .enabled(true)
+                        .build());
+            }
+            throw new InvalidCredentialsException();
+        });
+        if (!account.isEnabled()) {
             throw new InvalidCredentialsException();
         }
-        Account account = accountRepository.findByEmail(email)
-                .filter(candidate -> PASSWORD_ENCODER.matches(password, candidate.getPasswordHash()))
-                .orElseThrow(InvalidCredentialsException::new);
+        if (!passwordless) {
+            if (password == null || password.getBytes(StandardCharsets.UTF_8).length > 72
+                    || account.getPasswordHash() == null
+                    || !PASSWORD_ENCODER.matches(password, account.getPasswordHash())) {
+                throw new InvalidCredentialsException();
+            }
+        }
+        account.setLastLoginAt(Instant.now());
+        accountRepository.save(account);
         return createSession(account);
     }
 
@@ -67,6 +106,12 @@ public class AuthService {
         return authSessionRepository.findByTokenHashAndExpiresAtAfter(hashToken(rawToken), Instant.now())
                 .flatMap(session -> accountRepository.findById(session.getAccountId()))
                 .orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Optional<Account> findById(String id) {
+        if (id == null) return java.util.Optional.empty();
+        return accountRepository.findById(id);
     }
 
     @Transactional

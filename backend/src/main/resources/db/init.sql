@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS laps (
     pit_lap BOOLEAN NOT NULL,
     pit_lap_auto_detected BOOLEAN NOT NULL DEFAULT FALSE,
     pit_lap_manually_set BOOLEAN NOT NULL DEFAULT FALSE,
+    pit_lap_source VARCHAR(16),
     session_id VARCHAR(255) NOT NULL,
     PRIMARY KEY (id),
     INDEX idx_laps_session_kart_lap (session_id, kart_number, lap_number),
@@ -69,8 +70,11 @@ CREATE TABLE IF NOT EXISTS lane_settings (
 CREATE TABLE IF NOT EXISTS accounts (
     id VARCHAR(255) NOT NULL,
     email VARCHAR(254) NOT NULL,
-    password_hash VARCHAR(100) NOT NULL,
+    password_hash VARCHAR(100),
     created_at DATETIME(6) NOT NULL,
+    role VARCHAR(16) NOT NULL DEFAULT 'USER',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    last_login_at DATETIME(6),
     PRIMARY KEY (id),
     CONSTRAINT uk_accounts_email UNIQUE (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

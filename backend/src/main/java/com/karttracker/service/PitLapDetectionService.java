@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,8 +25,14 @@ public class PitLapDetectionService {
     private final LapRepository lapRepository;
     private final SseEmitterService sseEmitterService;
 
+    @Value("${karttracker.pitlaps.heuristic.enabled:false}")
+    private boolean heuristicEnabled;
+
     @Transactional
     public void detectPitLaps(String sessionId, String kartNumber) {
+        if (!heuristicEnabled) {
+            return;
+        }
         List<Lap> laps = lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber);
         for (int index = 0; index < laps.size(); index++) {
             Lap lap = laps.get(index);
