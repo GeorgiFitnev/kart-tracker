@@ -54,6 +54,7 @@ public class RaceSession {
 
     private Instant startedAt;
     private Instant finishedAt;
+    private Instant lastActivityAt;
 
     public enum SessionStatus {
         CREATED,

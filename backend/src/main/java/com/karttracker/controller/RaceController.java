@@ -7,6 +7,8 @@ import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.TimingSourceDetector;
 import com.karttracker.service.RaceSetupService;
 import com.karttracker.config.AuthFilter;
+import com.karttracker.repository.AccountRepository;
+import com.karttracker.model.Account;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +24,7 @@ public class RaceController {
     private final LiveTimingService liveTimingService;
     private final RaceSessionRepository sessionRepository;
     private final RaceSetupService raceSetupService;
+    private final AccountRepository accountRepository;
 
     @GetMapping
     public List<RaceSession> listSessions(@RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
@@ -40,7 +43,9 @@ public class RaceController {
     public ResponseEntity<RaceSession> getSession(
             @PathVariable String id,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
-        return sessionRepository.findByIdAndOwnerId(id, accountId)
+        boolean admin = accountRepository.findById(accountId)
+                .map(Account::getRole).map(role -> role == Account.Role.ADMIN).orElse(false);
+        return (admin ? sessionRepository.findById(id) : sessionRepository.findByIdAndOwnerId(id, accountId))
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }

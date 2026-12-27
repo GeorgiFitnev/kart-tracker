@@ -112,6 +112,10 @@ Pit laps are reconciled from provider Pits sections where available. Manual lap 
 authoritative; the legacy short/slow-lap heuristic is disabled by default and is only a fallback
 for providers that return no pit data.
 
+Administrators can list active users, sessions, and accounts through `/api/admin/**`. Session
+termination is admin-only; normal dashboard reads allow administrators to view a session as read-only
+while write endpoints remain owner-only.
+
 Useful commands:
 
 ```bash
