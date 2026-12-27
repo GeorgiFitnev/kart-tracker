@@ -106,6 +106,7 @@ public class TimingController {
         lap.setPitLap(request.pitLap());
         lap.setPitLapAutoDetected(false);
         lap.setPitLapManuallySet(true);
+        lap.setPitLapSource(Lap.PitLapSource.MANUAL);
         Lap saved = lapRepository.save(lap);
         sseEmitterService.broadcastLap(sessionId, saved);
         return ResponseEntity.ok(saved);

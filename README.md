@@ -105,6 +105,10 @@ Temporary passwordless login is enabled by default (`karttracker.auth.passwordle
 `karttraker@gmail.com` receives the `ADMIN` role; this is configurable with
 `karttracker.admin.email`. Set passwordless mode to `false` before relying on password authentication.
 
+Pit laps are reconciled from provider Pits sections where available. Manual lap flags remain
+authoritative; the legacy short/slow-lap heuristic is disabled by default and is only a fallback
+for providers that return no pit data.
+
 Useful commands:
 
 ```bash
