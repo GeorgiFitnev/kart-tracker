@@ -86,7 +86,6 @@ function settingsFor(plan) {
     karts: plan.karts.map(kart => ({
       id: kart.id,
       name: kart.name,
-      lapSeconds: Number(kart.lapSeconds),
     })),
   }
 }
@@ -174,9 +173,6 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
   const firstStintLimit = getFirstStintLimit(durationHours, plan.category)
   const driverLimits = getDriverTimeLimits(durationHours, plan.drivers.filter(driver => driver.name.trim()).length)
   const validation = validateStrategy(plan)
-  const rankedKarts = [...plan.karts]
-    .filter(kart => kart.name.trim() && Number(kart.lapSeconds) > 0)
-    .sort((a, b) => Number(a.lapSeconds) - Number(b.lapSeconds))
   const generatedSettings = settingsFor(plan)
   const planNeedsRefresh = plan.stints.length > 0
     && !sameSettings(plan.generatedSettings, generatedSettings)
@@ -307,7 +303,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
         <div>
           <div className={styles.eyebrow}>TEAM PIT WALL / STRATEGY</div>
           <h1>Pit stop strategy</h1>
-          <p>Keep the strongest karts on track longer. Shorten stints on slower karts, within the race rules.</p>
+          <p>Build a driver rotation and pit schedule that satisfies the race rules.</p>
         </div>
         <div className={styles.saveState} aria-live="polite">
           <span className={styles.saveDot} />
@@ -522,51 +518,38 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
         <section className={styles.rosterCard} aria-labelledby="karts-heading">
           <div className={styles.cardHeading}>
             <div>
-              <div className={styles.sectionKicker}>03 / PACE</div>
-              <h2 id="karts-heading">Kart pace <span>fastest first</span></h2>
+              <div className={styles.sectionKicker}>03 / KARTS</div>
+              <h2 id="karts-heading">Karts <span>change at each stop</span></h2>
             </div>
             <button
               className={styles.smallButton}
               type="button"
-              onClick={() => updatePlan('karts', [...plan.karts, { id: createId('kart'), name: '', lapSeconds: '' }])}
+              onClick={() => updatePlan('karts', [...plan.karts, { id: createId('kart'), name: '' }])}
             >
               + Add kart
             </button>
           </div>
           {plan.karts.length === 0 ? (
-            <div className={styles.emptyRoster}>Add at least two karts and enter comparable lap times.</div>
+            <div className={styles.emptyRoster}>Add at least two karts for the planned kart changes.</div>
           ) : (
             <div className={styles.rosterList}>
               {plan.karts.map((kart, index) => {
-                const rank = rankedKarts.findIndex(item => item.id === kart.id)
                 return (
                   <div className={styles.rosterRow} key={kart.id}>
-                    <span className={styles.rosterIndex}>{rank < 0 ? '—' : `P${rank + 1}`}</span>
+                    <span className={styles.rosterIndex}>{String(index + 1).padStart(2, '0')}</span>
                     <input
                       aria-label={`Kart ${index + 1} label`}
                       value={kart.name}
                       placeholder={`Kart ${index + 1}`}
                       onChange={event => updateKart(kart.id, 'name', event.target.value)}
                     />
-                    <label className={styles.paceInput}>
-                      <input
-                        aria-label={`Kart ${index + 1} representative lap time in seconds`}
-                        type="number"
-                        min="1"
-                        step="0.001"
-                        value={kart.lapSeconds}
-                        placeholder="58.500"
-                        onChange={event => updateKart(kart.id, 'lapSeconds', event.target.value)}
-                      />
-                      <span>s</span>
-                    </label>
                     <button className={styles.removeButton} type="button" aria-label={`Remove kart ${index + 1}`} onClick={() => removeKart(kart.id)}>×</button>
                   </div>
                 )
               })}
             </div>
           )}
-          <p className={styles.helperText}>Use comparable representative lap averages. The lower lap time ranks higher.</p>
+          <p className={styles.helperText}>Kart pace is not needed to create a rules-aware race schedule.</p>
         </section>
       </div>
 
@@ -594,7 +577,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
         </div>
 
         <div className={styles.strategyHint}>
-          <strong>Strategy bias:</strong> fastest kart gets extra track time first; slower-kart stints start at your editable floor.
+          <strong>Strategy bias:</strong> allocate track time in kart roster order while respecting stint caps and pit closures.
           Every stop still has to meet the circuit minimum and closed-pit rules.
         </div>
 
@@ -623,7 +606,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
           <div className={styles.emptyPlan}>
             <span className={styles.emptyMark}>↗</span>
             <strong>Build your race plan</strong>
-            <span>Add the driver roster and kart lap times, then generate a rules-aware starting schedule.</span>
+            <span>Add the driver and kart rosters, then generate a rules-aware starting schedule.</span>
           </div>
         ) : (
           <div className={styles.tableScroll}>
@@ -653,7 +636,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
                       >
                         <option value="">Select kart</option>
                         {plan.karts.map(kart => (
-                          <option key={kart.id} value={kart.id}>{kart.name || 'Unnamed kart'}{Number(kart.lapSeconds) > 0 ? ` · ${Number(kart.lapSeconds).toFixed(3)}s` : ''}</option>
+                          <option key={kart.id} value={kart.id}>{kart.name || 'Unnamed kart'}</option>
                         ))}
                       </select>
                     </td>

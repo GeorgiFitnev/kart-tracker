@@ -143,7 +143,7 @@ export function generateStrategy(plan) {
   const category = plan.category
   const track = TRACKS.find(item => item.id === plan.trackId)
   const drivers = plan.drivers.filter(driver => driver.name.trim())
-  const karts = plan.karts.filter(kart => kart.name.trim() && Number(kart.lapSeconds) > 0)
+  const karts = plan.karts.filter(kart => kart.name.trim())
 
   if (!rules) throw new Error('Choose a supported race duration.')
   if (!rules.requiredChanges[category]) throw new Error('Choose a valid championship category.')
@@ -151,7 +151,7 @@ export function generateStrategy(plan) {
   if (drivers.length < rules.minDrivers || drivers.length > rules.maxDrivers) {
     throw new Error(`This race requires ${rules.minDrivers}–${rules.maxDrivers} drivers.`)
   }
-  if (karts.length < 2) throw new Error('Add at least two karts with representative lap times.')
+  if (karts.length < 2) throw new Error('Add at least two karts.')
 
   const pitMinutes = track.minPitSeconds / 60
   const raceMinutes = durationHours * 60
@@ -171,7 +171,7 @@ export function generateStrategy(plan) {
     throw new Error(`The planning floor must not exceed the ${maxStint}-minute stint limit.`)
   }
 
-  const rankedKarts = [...karts].sort((a, b) => Number(a.lapSeconds) - Number(b.lapSeconds))
+  const rankedKarts = [...karts]
   const driverLimits = getDriverTimeLimits(durationHours, drivers.length)
   const minimumStintCount = Math.max(requiredStintCount, stintCountNeededForMaxTime)
   const maximumStintCount = Math.floor((raceMinutes + pitMinutes) / (planningMinimum + pitMinutes))
@@ -569,9 +569,6 @@ export function validateStrategy(plan) {
     errors.push(`Enter ${rules.minDrivers}–${rules.maxDrivers} named drivers for this race.`)
   }
   if (karts.length < 2) errors.push('Enter at least two karts; a kart change is required at every stop.')
-  if (plan.karts.some(kart => !kart.name.trim() || !Number.isFinite(Number(kart.lapSeconds)) || Number(kart.lapSeconds) <= 0)) {
-    errors.push('Give every kart a name and a positive representative lap time.')
-  }
   if (plan.stints.length === 0) errors.push('Generate a strategy or add a stint to begin.')
 
   const requiredStops = rules.requiredChanges[category] ?? 0

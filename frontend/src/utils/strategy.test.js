@@ -41,7 +41,7 @@ test('generates a race-length plan within stint, stop, and kart-change rules', (
   assert.notEqual(plan.stints[0].kartId, plan.stints[1].kartId)
 })
 
-test('assigns more drive time to faster karts while respecting the first-stint cap', () => {
+test('kart representative lap times do not affect a rules-aware schedule', () => {
   const plan = makePlan({
     durationHours: 6,
     category: 'SILVER',
@@ -50,18 +50,23 @@ test('assigns more drive time to faster karts while respecting the first-stint c
       { id: 'fast', name: '#fast', lapSeconds: '58.0' },
     ],
   })
-  plan.stints = generateStrategy(plan)
+  const firstSchedule = generateStrategy(plan)
+  const paceChanged = {
+    ...plan,
+    karts: plan.karts.map(kart => ({
+      ...kart,
+      lapSeconds: kart.id === 'slow' ? '58.0' : '62.0',
+    })),
+  }
+  const secondSchedule = generateStrategy(paceChanged)
 
-  const fastMinutes = plan.stints
-    .filter(stint => stint.kartId === 'fast')
-    .reduce((sum, stint) => sum + stint.durationMinutes, 0)
-  const slowMinutes = plan.stints
-    .filter(stint => stint.kartId === 'slow')
-    .reduce((sum, stint) => sum + stint.durationMinutes, 0)
-  assert.ok(fastMinutes > slowMinutes)
-  assert.equal(plan.stints[0].durationMinutes, 30)
-  assert.ok(plan.stints.every((stint, index) => index === 0 || stint.durationMinutes <= 40))
-  assert.ok(plan.stints.every((stint, index) => index === 0 || stint.driverId !== plan.stints[index - 1].driverId))
+  assert.deepEqual(
+    firstSchedule.map(stint => stint.durationMinutes),
+    secondSchedule.map(stint => stint.durationMinutes)
+  )
+  assert.equal(firstSchedule[0].durationMinutes, 30)
+  assert.ok(firstSchedule.every((stint, index) => index === 0 || stint.durationMinutes <= 40))
+  assert.ok(firstSchedule.every((stint, index) => index === 0 || stint.driverId !== firstSchedule[index - 1].driverId))
 })
 
 test('adds stops when needed to satisfy per-driver maximum driving time', () => {

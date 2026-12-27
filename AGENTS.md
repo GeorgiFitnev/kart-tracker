@@ -14,7 +14,7 @@ KartTracker is a multi-account endurance kart-race tracker. The React 18/Vite fr
 - **Pit analysis:** Feed pit-in/out events open and close pit stops automatically. The app records box time, pit laps, and pre/post-stop lap windows; the default analysis excludes the out-lap. Pit flags can be manually changed. Manual pit endpoints exist for fallback/testing.
 - **Pit-lane kart tracking:** Lane names default to Blue/Green/Red (up to three). Crew must manually add untracked kart slots to each session's lanes and choose a lane for each waiting transponder. Assignment takes the first available kart in that lane's FIFO queue. When a transponder returns on a later pit-in, its previous kart is returned to its original lane and associated with its team/transponder and completed-stint pace/lap count. Pit-out marks the kart on track; its history link remains, but it is hidden from the waiting/in-box list until returned.
 - **Race setup:** A session can store race duration, track, and category overrides from the bundled KEB 2025 blueprint.
-- **Strategy and weather:** The Strategy & Weather tab is available during a session. Users enter race duration/category/venue/start time, expected direction-change restart, drivers, and representative kart lap times. The browser planner generates an editable stint schedule and validates bundled race rules (stint/driver limits, stop requirements, pit time, and pit closures). Hourly Open-Meteo forecasts cover up to 16 days; rain-aware suggestions can shift pit timing toward wetter forecast hours without violating the planner's rules. Forecasts are advisory.
+- **Strategy and weather:** The Strategy & Weather tab is available during a session. Users enter race duration/category/venue/start time, expected direction-change restart, drivers, and kart names; kart pace inputs are not required. The browser planner generates an editable stint schedule and validates bundled race rules (stint/driver limits, stop requirements, pit time, and pit closures). Hourly Open-Meteo forecasts cover up to 16 days; rain-aware suggestions can shift pit timing toward wetter forecast hours without violating the planner's rules. Forecasts are advisory.
 
 ## Important current limitations
 
@@ -22,7 +22,6 @@ KartTracker is a multi-account endurance kart-race tracker. The React 18/Vite fr
 - The crew selects the lane at each stop. Blue/Green/Red is not automatically rotated or enforced as a sequence.
 - Live pit-out events close the app's pit stop, but the app does not enforce the venue's minimum box time or control physical release.
 - Strategy plans are stored in browser `localStorage`, not on the account/server. Accounts using the same browser profile can see the same saved strategy plan. Race setup and race data are server-side and owner-scoped.
-- Strategy kart pace inputs are entered by the user; they are not automatically populated from lane-kart history.
 - Forecast data may be unavailable or change; the strategy remains editable and can be generated without weather data.
 
 ## Main code map
