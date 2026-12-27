@@ -218,7 +218,14 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
               <RaceSetup setup={raceSetup} onSave={saveRaceSetup} />
             )}
             {tab === 'strategy' && (
-              <StrategyPlanner raceLocation={raceLocation} raceSetup={raceSetup} />
+              <StrategyPlanner
+                raceLocation={raceLocation}
+                raceSetup={raceSetup}
+                raceSession={session}
+                racePitStops={pitStops}
+                openPitStop={openPitStop}
+                averageLapMs={avgLapMs}
+              />
             )}
             {session?.originalPageUrl && (
               <iframe
