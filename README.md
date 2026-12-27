@@ -283,9 +283,10 @@ kart slots to each lane's available FIFO queue in **Lane Performance**. When a t
 returns to the end of its original lane queue and is labeled with the team name and transponder number that last drove
 it. A waiting transponder receives the first available kart from its selected lane. The assignment is reserved while
 the team is in the box and leaves the assigned list when pit exit is detected, even if timing does not provide a kart
-slot assignment. Performance is tracked per lane slot and shown with its most recent team/transponder label; averages
-use only that slot's latest session. Any kart still assigned at session end is returned to its lane queue and its final
-completed stint is recorded.
+slot assignment. Performance is tracked per lane slot and shown with its most recent team/transponder label; the
+displayed average lap and lap count come only from that slot's latest completed stint. Each box entry records the
+transponder's preceding stint, excluding the pit-entry lap. Any kart still assigned at session end is returned to its
+lane queue and its final completed stint is recorded.
 
 ---
 

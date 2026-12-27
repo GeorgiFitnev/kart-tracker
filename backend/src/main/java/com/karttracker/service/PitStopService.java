@@ -70,38 +70,42 @@ public class PitStopService {
                 .entryTime(Instant.now())
                 .notes(notes);
 
-        pitStopRepository.findFirstBySessionIdAndKartNumberOrderByEntryTimeDesc(sessionId, kartNumber)
-                .filter(previousStop -> previousStop.getAssignedLaneKartId() != null
-                        || previousStop.getAssignedPhysicalKartNumber() != null)
-                .ifPresent(previousStop -> {
-                    Long returnedLaneKartId = previousStop.getAssignedLaneKartId();
-                    String legacyTrackingKey = previousStop.getAssignedPhysicalKartNumber();
+        Optional<PitStop> previousStop = pitStopRepository
+                .findFirstBySessionIdAndKartNumberOrderByEntryTimeDesc(sessionId, kartNumber);
+        int afterLap = previousStop
+                .map(stop -> stop.getExitLapNumber() != null ? stop.getExitLapNumber() : stop.getEntryLapNumber())
+                .orElse(0);
+        List<Lap> completedStint = lapRepository.findStintLaps(
+                        sessionId, kartNumber, afterLap, entryLap).stream()
+                .filter(lap -> !Objects.equals(lap.getLapNumber(), entryLap))
+                .toList();
+        long averageLapMs = Math.round(completedStint.stream()
+                .mapToLong(Lap::getLapTimeMs)
+                .average()
+                .orElse(0));
+        if (averageLapMs > 0) {
+            pitStopBuilder.stintAvgLapMs(averageLapMs).stintLapCount(completedStint.size());
+        }
+
+        previousStop
+                .filter(stop -> stop.getAssignedLaneKartId() != null
+                        || stop.getAssignedPhysicalKartNumber() != null)
+                .ifPresent(previous -> {
+                    Long returnedLaneKartId = previous.getAssignedLaneKartId();
+                    String legacyTrackingKey = previous.getAssignedPhysicalKartNumber();
                     if (returnedLaneKartId != null) {
                         laneQueueService.returnKart(
-                                returnedLaneKartId, previousStop.getLaneName(), teamName, kartNumber);
+                                returnedLaneKartId, previous.getLaneName(), teamName, kartNumber);
                         pitStopBuilder
                                 .completedLaneKartId(returnedLaneKartId)
                                 .completedKartTeamName(teamName)
                                 .completedKartTransponderNumber(kartNumber);
                     } else {
-                        laneQueueService.returnKart(legacyTrackingKey, previousStop.getLaneName());
+                        laneQueueService.returnKart(legacyTrackingKey, previous.getLaneName());
                         pitStopBuilder.completedPhysicalKartNumber(legacyTrackingKey);
                     }
-                    int afterLap = previousStop.getExitLapNumber() != null
-                            ? previousStop.getExitLapNumber()
-                            : previousStop.getEntryLapNumber();
-                    List<Lap> completedStint = lapRepository.findStintLaps(
-                                    sessionId, kartNumber, afterLap, entryLap).stream()
-                            .filter(lap -> !Objects.equals(lap.getLapNumber(), entryLap))
-                            .toList();
-                    long averageLapMs = Math.round(completedStint.stream()
-                            .mapToLong(Lap::getLapTimeMs)
-                            .average()
-                            .orElse(0));
                     pitStopBuilder
-                            .completedPhysicalKartLaneName(previousStop.getLaneName())
-                            .stintAvgLapMs(averageLapMs > 0 ? averageLapMs : null)
-                            .stintLapCount(completedStint.size());
+                            .completedPhysicalKartLaneName(previous.getLaneName());
                 });
 
         PitStop pitStop = pitStopBuilder.build();
@@ -243,7 +247,7 @@ public class PitStopService {
             }
         }
 
-        Map<Long, List<PitStop>> stintsByKart = new HashMap<>();
+        Map<Long, PitStop> latestStintByKart = new HashMap<>();
         for (PitStop stop : allStops) {
             Long laneKartId = completedLaneKartId(stop);
             if (laneKartId == null
@@ -252,25 +256,19 @@ public class PitStopService {
                     || stop.getStintLapCount() == null) {
                 continue;
             }
-            stintsByKart.computeIfAbsent(laneKartId, ignored -> new ArrayList<>()).add(stop);
+            PitStop previous = latestStintByKart.get(laneKartId);
+            if (previous == null || stop.getEntryTime().isAfter(previous.getEntryTime())) {
+                latestStintByKart.put(laneKartId, stop);
+            }
         }
 
-        return stintsByKart.entrySet().stream()
+        return latestStintByKart.entrySet().stream()
                 .map(entry -> {
-                    List<PitStop> stints = entry.getValue();
-                    long averageLapTimeMs = Math.round(stints.stream()
-                            .mapToLong(PitStop::getStintAvgLapMs)
-                            .average()
-                            .orElse(0));
-                    double averageLapsPerStint = stints.stream()
-                            .mapToInt(PitStop::getStintLapCount)
-                            .average()
-                            .orElse(0);
+                    PitStop latestStint = entry.getValue();
                     return new KartPerformanceDto(
                             entry.getKey(),
-                            averageLapTimeMs,
-                            averageLapsPerStint,
-                            stints.size());
+                            latestStint.getStintAvgLapMs(),
+                            latestStint.getStintLapCount());
                 })
                 .sorted(Comparator.comparing(KartPerformanceDto::laneKartId))
                 .toList();

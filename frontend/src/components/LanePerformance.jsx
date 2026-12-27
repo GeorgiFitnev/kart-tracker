@@ -196,8 +196,7 @@ export function LanePerformance({
                             {performance ? (
                               <div className={styles.queueMetrics}>
                                 <span>Avg lap {formatMs(performance.averageLapTimeMs)}</span>
-                                <span>{performance.averageLapsPerStint.toFixed(1)} laps/stint</span>
-                                <small>Latest session · {performance.stintCount} stints</small>
+                                <span>{performance.latestStintLapCount} laps in latest stint</span>
                               </div>
                             ) : (
                               <small className={styles.noHistory}>No completed stint history yet</small>
