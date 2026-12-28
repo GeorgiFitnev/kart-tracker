@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import styles from './Dashboard.module.css'
 import { useRaceData } from '../hooks/useRaceData'
-import { AuthAPI } from '../services/api'
+import { AuthAPI, LaneAPI } from '../services/api'
 import { AuthScreen } from '../components/AuthScreen'
 import { SessionSetup } from '../components/SessionSetup'
 import { StatsBar } from '../components/StatsBar'
@@ -77,6 +77,10 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
   } = useRaceData()
 
   const [tab, setTab] = useState('live')
+  const [laneShareLink, setLaneShareLink] = useState('')
+  const [laneShareActive, setLaneShareActive] = useState(false)
+  const [laneShareBusy, setLaneShareBusy] = useState(false)
+  const [laneShareError, setLaneShareError] = useState('')
   const pitStopCount = Math.max(session?.reportedPitStopCount ?? 0, pitStops.length)
   const waitingTransponders = allPitStops.filter(
     stop => stop.exitTime == null && !stop.assignedLaneKartId && !stop.assignedPhysicalKartNumber
@@ -90,6 +94,65 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
         timeZone: setupTrack.timeZone,
       }
     : null
+
+  useEffect(() => {
+    setLaneShareLink('')
+    setLaneShareError('')
+    if (!session?.id || session.status !== 'ACTIVE') {
+      setLaneShareActive(false)
+      return undefined
+    }
+    let current = true
+    LaneAPI.getShareStatus(session.id)
+      .then(result => { if (current) setLaneShareActive(result.active) })
+      .catch(error => { if (current) setLaneShareError(error.message) })
+    return () => { current = false }
+  }, [session?.id, session?.status])
+
+  async function createLaneShare() {
+    if (!session?.id) return
+    setLaneShareBusy(true)
+    setLaneShareError('')
+    try {
+      const { token } = await LaneAPI.createShare(session.id)
+      const shareUrl = new URL('/shared-lanes', window.location.origin)
+      shareUrl.hash = token
+      setLaneShareLink(shareUrl.toString())
+      setLaneShareActive(true)
+    } catch (error) {
+      setLaneShareError(error.message)
+    } finally {
+      setLaneShareBusy(false)
+    }
+  }
+
+  async function revokeLaneShare() {
+    if (!session?.id) return
+    setLaneShareBusy(true)
+    setLaneShareError('')
+    try {
+      await LaneAPI.revokeShare(session.id)
+      setLaneShareLink('')
+      setLaneShareActive(false)
+    } catch (error) {
+      setLaneShareError(error.message)
+    } finally {
+      setLaneShareBusy(false)
+    }
+  }
+
+  async function copyLaneShare() {
+    if (!navigator.clipboard?.writeText) {
+      setLaneShareError('Clipboard access is unavailable. Select the link and copy it manually.')
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(laneShareLink)
+      setLaneShareError('')
+    } catch (error) {
+      setLaneShareError(`Could not copy link: ${error.message}`)
+    }
+  }
 
   useEffect(() => {
     if (openPitStop && !openPitStop.laneName) setTab('lanes')
@@ -212,6 +275,13 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
                 onAddKart={addLaneKart}
                 onRemoveKart={removeLaneKart}
                 onSaveLaneNames={saveLaneNames}
+                shareLink={laneShareLink}
+                shareActive={laneShareActive}
+                shareBusy={laneShareBusy}
+                shareError={laneShareError}
+                onCreateShare={session.status === 'ACTIVE' ? createLaneShare : undefined}
+                onCopyShare={copyLaneShare}
+                onRevokeShare={revokeLaneShare}
               />
             )}
             {tab === 'race' && (

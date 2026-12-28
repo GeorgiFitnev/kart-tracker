@@ -42,6 +42,12 @@ class LiveTimingServiceTest {
     @Mock
     private LaneQueueService laneQueueService;
 
+    @Mock
+    private LaneShareService laneShareService;
+
+    @Mock
+    private SseEmitterService sseEmitterService;
+
     @InjectMocks
     private LiveTimingService liveTimingService;
 
@@ -115,6 +121,8 @@ class LiveTimingServiceTest {
         assertEquals("owner-1", started.getOwnerId());
         assertNotEquals(ownersSession.getId(), started.getId());
         verify(sessionRepository).save(ownersSession);
+        verify(laneShareService).revokeSessionShare(ownersSession.getId());
+        verify(sseEmitterService).broadcastLaneClosed(ownersSession.getId());
     }
 
     @Test
@@ -129,6 +137,8 @@ class LiveTimingServiceTest {
         liveTimingService.finishSession("session");
 
         verify(pitStopService).completeSessionKarts("session");
+        verify(laneShareService).revokeSessionShare("session");
+        verify(sseEmitterService).broadcastLaneClosed("session");
         assertEquals(RaceSession.SessionStatus.FINISHED, session.getStatus());
     }
 }

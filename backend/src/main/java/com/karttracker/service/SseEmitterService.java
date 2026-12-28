@@ -24,17 +24,26 @@ public class SseEmitterService {
 
     // sessionId → list of active SSE emitters
     private final Map<String, List<SseEmitter>> sessionEmitters = new ConcurrentHashMap<>();
+    private final Map<String, List<SseEmitter>> laneEmitters = new ConcurrentHashMap<>();
 
     public SseEmitter createEmitter(String sessionId) {
-        SseEmitter emitter = new SseEmitter(0L); // no timeout
-        sessionEmitters.computeIfAbsent(sessionId, k -> new CopyOnWriteArrayList<>()).add(emitter);
+        return createEmitter(sessionId, sessionEmitters, false);
+    }
 
-        emitter.onCompletion(() -> removeEmitter(sessionId, emitter));
-        emitter.onTimeout(() -> removeEmitter(sessionId, emitter));
-        emitter.onError(e -> removeEmitter(sessionId, emitter));
+    public SseEmitter createLaneEmitter(String sessionId) {
+        return createEmitter(sessionId, laneEmitters, true);
+    }
 
-        log.info("SSE client connected for session {}", sessionId);
-        return emitter;
+    public void broadcastLaneUpdate(String sessionId) {
+        Map<String, String> payload = Map.of("sessionId", sessionId);
+        broadcast(sessionId, "lane-update", payload);
+        broadcast(sessionId, "lane-update", payload, laneEmitters);
+    }
+
+    public void broadcastLaneClosed(String sessionId) {
+        broadcast(sessionId, "lane-closed", Map.of("sessionId", sessionId));
+        List<SseEmitter> emitters = laneEmitters.remove(sessionId);
+        if (emitters != null) emitters.forEach(SseEmitter::complete);
     }
 
     public int emitterCount(String sessionId) {
@@ -92,8 +101,22 @@ public class SseEmitterService {
 
     // ── Internal ─────────────────────────────────────────────────────────────
 
+    private SseEmitter createEmitter(String sessionId, Map<String, List<SseEmitter>> emitterMap, boolean laneOnly) {
+        SseEmitter emitter = new SseEmitter(0L);
+        emitterMap.computeIfAbsent(sessionId, k -> new CopyOnWriteArrayList<>()).add(emitter);
+        emitter.onCompletion(() -> removeEmitter(sessionId, emitter, emitterMap));
+        emitter.onTimeout(() -> removeEmitter(sessionId, emitter, emitterMap));
+        emitter.onError(e -> removeEmitter(sessionId, emitter, emitterMap));
+        log.info("{} SSE client connected for session {}", laneOnly ? "Lane" : "Timing", sessionId);
+        return emitter;
+    }
+
     private void broadcast(String sessionId, String event, Object data) {
-        List<SseEmitter> emitters = sessionEmitters.get(sessionId);
+        broadcast(sessionId, event, data, sessionEmitters);
+    }
+
+    private void broadcast(String sessionId, String event, Object data, Map<String, List<SseEmitter>> emitterMap) {
+        List<SseEmitter> emitters = emitterMap.get(sessionId);
         if (emitters == null || emitters.isEmpty()) return;
 
         List<SseEmitter> dead = new ArrayList<>();
@@ -112,8 +135,8 @@ public class SseEmitterService {
         }
     }
 
-    private void removeEmitter(String sessionId, SseEmitter emitter) {
-        List<SseEmitter> emitters = sessionEmitters.get(sessionId);
+    private void removeEmitter(String sessionId, SseEmitter emitter, Map<String, List<SseEmitter>> emitterMap) {
+        List<SseEmitter> emitters = emitterMap.get(sessionId);
         if (emitters != null) {
             emitters.remove(emitter);
             log.info("SSE client disconnected from session {}", sessionId);

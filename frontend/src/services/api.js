@@ -69,6 +69,35 @@ export const LaneAPI = {
   getQueue: () => request('/lanes/queue'),
   addKart: (body) => request('/lanes/queue', { method: 'POST', body: JSON.stringify(body) }),
   removeKart: (id) => request(`/lanes/queue/${id}`, { method: 'DELETE' }),
+  getShareStatus: (sessionId) => request(`/lanes/share/${sessionId}`),
+  createShare: (sessionId) => request(`/lanes/share/${sessionId}`, { method: 'POST' }),
+  revokeShare: (sessionId) => request(`/lanes/share/${sessionId}`, { method: 'DELETE' }),
+  getSharedState: (token) => sharedRequest('/state', token),
+  addSharedKart: (token, laneName) =>
+    sharedRequest('/queue', token, { method: 'POST', body: JSON.stringify({ laneName }) }),
+  removeSharedKart: (token, id) =>
+    sharedRequest(`/queue/${id}`, token, { method: 'DELETE' }),
+  assignSharedLane: (token, stopId, laneName) =>
+    sharedRequest(`/stops/${stopId}`, token, { method: 'PUT', body: JSON.stringify({ laneName }) }),
+}
+
+async function sharedRequest(path, token, options = {}) {
+  const response = await fetch(`${BASE}/lanes/shared${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+      'X-Lane-Share-Token': token,
+    },
+    credentials: 'omit',
+    cache: 'no-store',
+  })
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ error: response.statusText }))
+    throw new Error(err.error || `HTTP ${response.status}`)
+  }
+  if (response.status === 204) return null
+  return response.json()
 }
 
 export const RaceAPI = {
@@ -88,7 +117,72 @@ export function createTimingStream(sessionId, handlers) {
   es.addEventListener('pit-entry', (e) => handlers.onPitEntry?.(JSON.parse(e.data)))
   es.addEventListener('pit-exit',  (e) => handlers.onPitExit?.(JSON.parse(e.data)))
   es.addEventListener('pit-count', (e) => handlers.onPitCount?.(JSON.parse(e.data)))
+  es.addEventListener('lane-update', (e) => handlers.onLaneUpdate?.(JSON.parse(e.data)))
   es.onerror = (e) => handlers.onError?.(e)
 
   return () => es.close()
+}
+
+export function createSharedLaneStream(token, handlers) {
+  let stopped = false
+  let controller
+  let reconnectTimer
+
+  async function connect() {
+    controller = new AbortController()
+    try {
+      const response = await fetch(`${BASE}/lanes/shared/stream`, {
+        headers: { 'X-Lane-Share-Token': token },
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: controller.signal,
+      })
+      if (!response.ok || !response.body) {
+        if (response.status === 404) handlers.onClosed?.()
+        else handlers.onError?.(new Error(`Lane stream failed: HTTP ${response.status}`))
+        return
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      while (!stopped) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+        let boundary = buffer.indexOf('\n\n')
+        while (boundary !== -1) {
+          const frame = buffer.slice(0, boundary)
+          buffer = buffer.slice(boundary + 2)
+          const lines = frame.split('\n')
+          const event = lines.find(line => line.startsWith('event:'))?.slice(6).trim()
+          const data = lines.filter(line => line.startsWith('data:'))
+            .map(line => line.slice(5).trim()).join('\n')
+          if (event === 'lane-update') handlers.onUpdate?.(JSON.parse(data))
+          if (event === 'lane-closed') {
+            handlers.onClosed?.(JSON.parse(data))
+            stopped = true
+          }
+          boundary = buffer.indexOf('\n\n')
+        }
+      }
+      if (!stopped) reconnect()
+    } catch (error) {
+      if (!stopped && error.name !== 'AbortError') {
+        handlers.onError?.(error)
+        reconnect()
+      }
+    }
+  }
+
+  function reconnect() {
+    reconnectTimer = window.setTimeout(connect, 3000)
+  }
+
+  connect()
+  return () => {
+    stopped = true
+    window.clearTimeout(reconnectTimer)
+    controller?.abort()
+  }
 }

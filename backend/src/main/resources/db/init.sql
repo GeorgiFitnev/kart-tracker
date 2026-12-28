@@ -121,6 +121,16 @@ CREATE TABLE IF NOT EXISTS lane_karts (
     INDEX idx_lane_karts_account_queue (account_id, session_id, available, in_box)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS lane_shares (
+    session_id VARCHAR(255) NOT NULL,
+    token_hash VARCHAR(64) NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (session_id),
+    CONSTRAINT uk_lane_shares_token_hash UNIQUE (token_hash),
+    CONSTRAINT fk_lane_shares_session FOREIGN KEY (session_id)
+        REFERENCES race_sessions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS race_setups (
     session_id VARCHAR(255) NOT NULL,
     duration_hours INT NOT NULL,

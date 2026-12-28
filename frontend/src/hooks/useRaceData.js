@@ -161,6 +161,12 @@ export function useRaceData() {
         }
       }
     },
+    onLaneUpdate: () => {
+      if (session) {
+        refreshPitStops(session.id, session.kartNumber).catch(e => setError(e.message))
+        refreshLaneQueue().catch(e => setError(e.message))
+      }
+    },
     onPitCount: (data) => {
       if (data.kartNumber === session?.kartNumber) {
         setSession(prev => prev ? { ...prev, reportedPitStopCount: data.count } : prev)

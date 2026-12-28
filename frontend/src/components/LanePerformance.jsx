@@ -19,6 +19,14 @@ export function LanePerformance({
   onAddKart,
   onRemoveKart,
   onSaveLaneNames,
+  showSettings = true,
+  shareLink = '',
+  shareActive = false,
+  shareBusy = false,
+  shareError = '',
+  onCreateShare,
+  onCopyShare,
+  onRevokeShare,
 }) {
   const [savingStopId, setSavingStopId] = useState(null)
   const [savingLane, setSavingLane] = useState(null)
@@ -69,7 +77,35 @@ export function LanePerformance({
 
   return (
     <div className={styles.wrap}>
-      <section className={styles.settingsPanel}>
+      {onCreateShare && (
+        <section className={styles.sharePanel}>
+          <div>
+            <strong>Share lane counting</strong>
+            <span>Create a link for a teammate on another device. Access is limited to this session’s lanes.</span>
+          </div>
+          <div className={styles.shareActions}>
+            <button type="button" onClick={onCreateShare} disabled={shareBusy}>
+              {shareBusy ? 'Working…' : shareActive ? 'Create new link' : 'Create share link'}
+            </button>
+            {shareActive && (
+              <button type="button" onClick={onRevokeShare} disabled={shareBusy}>
+                Revoke link
+              </button>
+            )}
+          </div>
+          {shareActive && !shareLink && (
+            <small>A share link is active. Create a new link to display it here; this will invalidate the previous link.</small>
+          )}
+          {shareLink && (
+            <div className={styles.shareUrl}>
+              <input aria-label="Session lane share link" readOnly value={shareLink} onFocus={event => event.target.select()} />
+              <button type="button" onClick={onCopyShare}>Copy link</button>
+            </div>
+          )}
+          {shareError && <span className={styles.error} role="alert">{shareError}</span>}
+        </section>
+      )}
+      {showSettings && <section className={styles.settingsPanel}>
         <button
           type="button"
           className={styles.settingsToggle}
@@ -88,7 +124,7 @@ export function LanePerformance({
             <LaneSettings laneNames={lanes} onSave={onSaveLaneNames} />
           </div>
         )}
-      </section>
+      </section>}
       <section className={styles.section}>
         <div className={styles.heading}>
           <div>
@@ -145,7 +181,7 @@ export function LanePerformance({
                         {savingStopId === stop.id
                           ? 'Assigning…'
                           : nextKart
-                            ? `Assign #${nextKart.kartNumber} from ${lane}`
+                            ? `Assign next from ${lane}`
                             : `Assign from ${lane} (empty)`}
                       </button>
                     )

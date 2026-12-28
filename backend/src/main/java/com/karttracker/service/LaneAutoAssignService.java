@@ -21,6 +21,7 @@ public class LaneAutoAssignService {
     private final RaceSessionRepository raceSessionRepository;
     private final LaneSettingsService laneSettingsService;
     private final LaneQueueService laneQueueService;
+    private final SseEmitterService sseEmitterService;
     private final Random random = new Random();
 
     @Value("${karttracker.lanes.autoAssignAfterSeconds:30}")
@@ -49,6 +50,7 @@ public class LaneAutoAssignService {
             stop.setLaneName(lane);
             stop.setAssignedBy(PitStop.AssignedBy.AUTO_RANDOM);
             pitStopRepository.save(stop);
+            sseEmitterService.broadcastLaneUpdate(stop.getSessionId());
         }
     }
 }

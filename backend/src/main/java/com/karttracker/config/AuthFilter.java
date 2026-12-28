@@ -28,7 +28,8 @@ public class AuthFilter extends OncePerRequestFilter {
         return "OPTIONS".equalsIgnoreCase(request.getMethod())
                 || path.equals("/api/auth/register")
                 || path.equals("/api/auth/login")
-                || path.equals("/api/races/blueprints");
+                || path.equals("/api/races/blueprints")
+                || path.startsWith("/api/lanes/shared/");
     }
 
     @Override

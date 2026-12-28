@@ -3,6 +3,8 @@ package com.karttracker.controller;
 import com.karttracker.dto.LaneQueueKartDto;
 import com.karttracker.service.LaneQueueService;
 import com.karttracker.service.LaneSettingsService;
+import com.karttracker.service.LaneShareService;
+import com.karttracker.service.SseEmitterService;
 import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.config.AuthFilter;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,8 @@ public class LaneSettingsController {
     private final LaneSettingsService laneSettingsService;
     private final LaneQueueService laneQueueService;
     private final RaceSessionRepository raceSessionRepository;
+    private final LaneShareService laneShareService;
+    private final SseEmitterService sseEmitterService;
 
     @GetMapping
     public List<String> getLaneNames(
@@ -32,7 +36,11 @@ public class LaneSettingsController {
             @RequestBody LaneSettingsRequest request,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
         try {
-            return ResponseEntity.ok(laneSettingsService.replaceLaneNames(accountId, request.lanes()));
+            List<String> lanes = laneSettingsService.replaceLaneNames(accountId, request.lanes());
+            raceSessionRepository.findByOwnerIdAndStatus(
+                            accountId, com.karttracker.model.RaceSession.SessionStatus.ACTIVE)
+                    .ifPresent(session -> sseEmitterService.broadcastLaneUpdate(session.getId()));
+            return ResponseEntity.ok(lanes);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -52,7 +60,9 @@ public class LaneSettingsController {
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
         try {
             String resolved = resolveSessionId(request.sessionId(), accountId);
-            return ResponseEntity.ok(laneQueueService.addKartForAccount(accountId, resolved, request.laneName()));
+            LaneQueueKartDto added = laneQueueService.addKartForAccount(accountId, resolved, request.laneName());
+            if (resolved != null) sseEmitterService.broadcastLaneUpdate(resolved);
+            return ResponseEntity.ok(added);
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -66,6 +76,7 @@ public class LaneSettingsController {
         try {
             String resolved = resolveSessionId(sessionId, accountId);
             laneQueueService.removeAvailableKart(id, accountId, resolved);
+            if (resolved != null) sseEmitterService.broadcastLaneUpdate(resolved);
             return ResponseEntity.noContent().build();
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -81,9 +92,48 @@ public class LaneSettingsController {
             String resolved = resolveSessionId(sessionId, accountId);
             if (resolved == null) return ResponseEntity.badRequest().body(Map.of("error", "No active session"));
             laneQueueService.resetForSession(resolved, kartsPerLine);
+            sseEmitterService.broadcastLaneUpdate(resolved);
             return ResponseEntity.ok(Map.of("sessionId", resolved, "kartsPerLine", kartsPerLine));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/share/{sessionId}")
+    public ResponseEntity<?> createShare(
+            @PathVariable String sessionId,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        try {
+            String token = laneShareService.createShare(sessionId, accountId);
+            sseEmitterService.broadcastLaneClosed(sessionId);
+            return ResponseEntity.ok()
+                    .header("Cache-Control", "no-store")
+                    .body(new LaneShareResponse(token));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @GetMapping("/share/{sessionId}")
+    public ResponseEntity<?> getShareStatus(
+            @PathVariable String sessionId,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(Map.of("active", laneShareService.hasShare(sessionId, accountId)));
+    }
+
+    @DeleteMapping("/share/{sessionId}")
+    public ResponseEntity<?> revokeShare(
+            @PathVariable String sessionId,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        try {
+            laneShareService.revokeShare(sessionId, accountId);
+            sseEmitterService.broadcastLaneClosed(sessionId);
+            return ResponseEntity.noContent().build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
         }
     }
 
@@ -104,4 +154,6 @@ public class LaneSettingsController {
             this(laneName, null);
         }
     }
+    public record LaneAssignmentRequest(String laneName) {}
+    public record LaneShareResponse(String token) {}
 }

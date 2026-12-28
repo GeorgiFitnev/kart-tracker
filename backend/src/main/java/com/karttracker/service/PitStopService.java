@@ -118,6 +118,7 @@ public class PitStopService {
         // Compute pre-pit average immediately (post-pit will be computed on exit)
         lapAnalysisService.computeWindow(saved);
 
+        sseEmitterService.broadcastLaneUpdate(sessionId);
         sseEmitterService.broadcastPitEntry(sessionId, saved);
         return saved;
     }
@@ -164,6 +165,7 @@ public class PitStopService {
         // Now we can compute the full window including post-pit laps
         LapWindowDto window = lapAnalysisService.computeWindow(pitStop);
 
+        sseEmitterService.broadcastLaneUpdate(sessionId);
         sseEmitterService.broadcastPitExit(sessionId, pitStop);
         return window;
     }
@@ -362,7 +364,9 @@ public class PitStopService {
         pitStop.setAssignedLaneKartTeamName(physicalKart.lastTeamName());
         pitStop.setAssignedLaneKartTransponderNumber(physicalKart.lastTransponderNumber());
         pitStop.setAssignedBy(PitStop.AssignedBy.MANUAL);
-        return pitStopRepository.save(pitStop);
+        PitStop saved = pitStopRepository.save(pitStop);
+        sseEmitterService.broadcastLaneUpdate(sessionId);
+        return saved;
     }
 
     private Long completedLaneKartId(PitStop stop) {

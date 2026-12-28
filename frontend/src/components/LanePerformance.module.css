@@ -13,6 +13,64 @@
   gap: 1rem;
 }
 
+.sharePanel {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-card);
+}
+
+.sharePanel > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.sharePanel strong {
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+
+.sharePanel span,
+.sharePanel small {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.shareActions,
+.shareUrl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.shareActions button,
+.shareUrl button {
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border-lit);
+  border-radius: 4px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.shareUrl input {
+  flex: 1;
+  min-width: 16rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.75rem;
+}
+
 .settingsPanel {
   border: 1px solid var(--border);
   border-radius: 6px;

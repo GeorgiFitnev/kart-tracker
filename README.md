@@ -147,6 +147,13 @@ scrolled instead of clipped.
 Lane assignments support a 30-second server-side random auto-assignment fallback. The session lane
 reset endpoint restores 3 or a configured 0-20 karts per line and clears the session queue state.
 
+The Lane Performance tab can create a share link for the active session. A teammate can open it
+without signing in to view that session's lane queues, add/remove unassigned kart slots, and assign
+a kart to a transponder from another device. Changes are pushed live to the manager dashboard and
+other lane viewers. The random link is session-specific, grants no timing/history access, and can
+be revoked; it is invalidated automatically when the session ends or a replacement link is made.
+Treat the link like a password and share it only with the team.
+
 Useful commands:
 
 ```bash

@@ -17,6 +17,7 @@ public interface PitStopRepository extends JpaRepository<PitStop, Long> {
     Optional<PitStop> findFirstBySessionIdAndKartNumberOrderByEntryTimeDesc(String sessionId, String kartNumber);
 
     List<PitStop> findBySessionIdOrderByEntryTimeAsc(String sessionId);
+    Optional<PitStop> findByIdAndSessionId(Long id, String sessionId);
     List<PitStop> findBySessionIdIn(List<String> sessionIds);
 
     @Query("""

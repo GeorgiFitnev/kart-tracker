@@ -238,7 +238,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
         <article class="feat"><span class="n">06</span><h3>Set up your pit lines</h3><p>Name up to three pit lines, with Blue, Green, and Red ready by default. Add the starting untracked kart slots to each line manually; the app does not prefill them.</p></article>
         <article class="feat"><span class="n">07</span><h3>Build a race strategy</h3><p>Generate a race-rule-aware stint plan with predicted laps, then refresh it as pit stops happen.</p></article>
         <article class="feat"><span class="n">08</span><h3>Plan with the weather</h3><p>View an hourly forecast for the race venue and adjust pit timing toward wetter periods when the schedule can still meet its rules.</p></article>
-        <article class="feat"><span class="n">09</span><h3>Keep race data private</h3><p>Sign in to start a session. Each account sees its own sessions, timing data, and pit-lane configuration.</p></article>
+        <article class="feat"><span class="n">09</span><h3>Share pit-line work live</h3><p>Create a revocable link for a teammate to count and assign karts from another device. Only the linked session’s lane data is shared, with live updates on the manager’s screen.</p></article>
+        <article class="feat"><span class="n">10</span><h3>Keep race data private</h3><p>Sign in to start a session. Sessions, timing, and race history remain private to the account; lane sharing is limited to one active session.</p></article>
       </div>
     </div>
   </section>
@@ -323,7 +324,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <div class="pv" role="img" aria-label="Illustrative pit lines: Blue and Green each list waiting karts with who drove them last, average lap time and laps per stint; Red has no karts waiting. Example numbers.">
         <div class="ln-assign">
           <div><strong>Transponder #24 is in the box</strong><small>Pick the line to take the next kart from</small></div>
-          <div class="ln-btns"><span class="ln-btn" style="color:#3b82f6">Assign from Blue</span><span class="ln-btn" style="color:#22c55e">Assign from Green</span><span class="ln-btn off">Assign from Red (empty)</span></div>
+          <div class="ln-btns"><span class="ln-btn" style="color:#3b82f6">Assign next from Blue</span><span class="ln-btn" style="color:#22c55e">Assign next from Green</span><span class="ln-btn off">Assign from Red (empty)</span></div>
         </div>
         <div class="ln-grid">
           <div class="ln-card">
@@ -345,6 +346,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <p class="pv-cap">Illustrative example, not real race data.</p>
       <p class="note" style="margin-top:20px"><strong>How to run the swap:</strong> Before the first stop, manually add three untracked kart slots to each pit line to match the starting stock. On pit-in, choose the line in KartTracker and take its first available kart; the marshal moves the transponder to that kart. An untracked kart has no prior pace yet. Once it returns after a recorded stint, its team/transponder label, lap history, average pace, and laps per stint are associated with that kart slot.</p>
       <p class="note" style="margin-top:12px"><strong>Pit-out and lane order:</strong> A pit-out event from live timing closes the stop automatically. The assigned kart remains linked to the team in session history, but is not shown in the waiting queue while on track; it returns to its original line on the team’s next pit-in. The crew chooses the line for each swap—Blue, Green, Red is not automatically rotated—and the app does not enforce the minimum box time.</p>
+      <p class="note" style="margin-top:12px"><strong>Count karts from another device:</strong> In Lane Performance, create a share link and send it to a trusted teammate. The link lets them view this active session’s queue, add or remove unassigned kart slots, and assign the next kart to a waiting transponder. Changes appear live on the manager’s dashboard. Revoke or replace the link at any time; it stops working when the session ends. It does not grant access to laps, timing, or another team’s lanes. Treat the link like a password.</p>
     </div>
   </section>
 
@@ -368,7 +370,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <p class="sub">KartTracker requires sign-in before you can start a race. Register with a unique email address and a password of at least 12 characters.</p>
       <div class="grid">
         <article class="feat"><span class="n">01 / SIGN IN</span><h3>One account per email</h3><p>Create an account or sign in with email and password. You can sign out from either the active-race view or the session setup screen.</p></article>
-        <article class="feat"><span class="n">02 / PRIVATE SESSIONS</span><h3>Only see your own races</h3><p>Session history, laps, pit stops, race setup, and pit-lane settings are scoped to the signed-in account. Starting another race ends only that account’s previous active race.</p></article>
+        <article class="feat"><span class="n">02 / PRIVATE SESSIONS</span><h3>Only see your own races</h3><p>Session history, laps, pit stops, race setup, and pit-lane settings are scoped to the signed-in account. A separate, revocable lane link shares only the chosen active session’s lane queue. Starting another race ends only that account’s previous active race.</p></article>
         <article class="feat"><span class="n">03 / SHARED DEVICES</span><h3>Sign out when finished</h3><p>Signing out ends the account’s sign-in session; it does not finish an active race. Sign back in to continue viewing your race data.</p></article>
       </div>
       <p class="note" style="margin-top:20px"><strong>Strategy plan storage:</strong> the Strategy &amp; Weather plan is saved in this browser, not synced to the account. On a shared browser, the saved strategy may be visible to another account using that same browser.</p>
