@@ -252,6 +252,16 @@ public class LaneQueueService {
         laneKartRepository.delete(kart);
     }
 
+    @Transactional
+    public void removeAvailableKartFromSession(Long id, String sessionId) {
+        LaneKart kart = laneKartRepository.findByIdAndSessionId(id, sessionId)
+                .orElseThrow(() -> new IllegalArgumentException("Physical kart was not found"));
+        if (!kart.isAvailable()) {
+            throw new IllegalStateException("A kart assigned to a transponder cannot be removed");
+        }
+        laneKartRepository.delete(kart);
+    }
+
     private String accountIdForSession(String sessionId) {
         if (raceSessionRepository == null || sessionId == null) return null;
         return raceSessionRepository.findById(sessionId).map(session -> session.getOwnerId()).orElse(null);

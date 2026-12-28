@@ -1,6 +1,7 @@
 package com.karttracker.controller;
 
 import com.karttracker.model.Lap;
+import com.karttracker.model.TimingMessage;
 import com.karttracker.repository.LapRepository;
 import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.config.AuthFilter;
@@ -9,6 +10,7 @@ import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.PitStopService;
 import com.karttracker.service.PitLapDetectionService;
 import com.karttracker.service.SseEmitterService;
+import com.karttracker.service.TimingMessageService;
 import com.karttracker.repository.AccountRepository;
 import com.karttracker.model.Account;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +38,7 @@ public class TimingController {
     private final PitLapDetectionService pitLapDetectionService;
     private final RaceSessionRepository raceSessionRepository;
     private final AccountRepository accountRepository;
+    private final TimingMessageService timingMessageService;
 
     /**
      * SSE stream: GET /api/timing/{sessionId}/stream
@@ -68,6 +71,31 @@ public class TimingController {
             return ResponseEntity.ok(lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber));
         }
         return ResponseEntity.ok(lapRepository.findBySessionIdOrderByLapNumberAsc(sessionId));
+    }
+
+    @GetMapping("/{sessionId}/messages")
+    public ResponseEntity<List<TimingMessage>> getTimingMessages(
+            @PathVariable String sessionId,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (!canReadSession(sessionId, accountId)) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(timingMessageService.getMessages(sessionId));
+    }
+
+    @PostMapping("/{sessionId}/messages/{messageId}/dismiss")
+    public ResponseEntity<TimingMessage> dismissTimingMessage(
+            @PathVariable String sessionId,
+            @PathVariable String messageId,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (!canReadSession(sessionId, accountId)) {
+            return ResponseEntity.notFound().build();
+        }
+        try {
+            return ResponseEntity.ok(timingMessageService.dismiss(sessionId, messageId));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     @GetMapping("/{sessionId}/comparison")

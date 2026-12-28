@@ -14,3 +14,10 @@ export function dedupeLaps(laps) {
   }
   return [...lapsByKey.values()].sort((left, right) => left.lapNumber - right.lapNumber)
 }
+
+export function getHighestLapNumber(laps) {
+  return laps.reduce((highest, lap) => {
+    const lapNumber = Number(lap?.lapNumber)
+    return Number.isFinite(lapNumber) ? Math.max(highest, lapNumber) : highest
+  }, 0)
+}

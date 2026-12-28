@@ -1,18 +1,31 @@
 import styles from './StatsBar.module.css'
 import { formatMs } from '../utils/format'
+import { getHighestLapNumber } from '../utils/laps'
+import { getLapPenaltyCount } from '../utils/timingMessages'
 
-export function StatsBar({ session, laps, pitStops, avgLapMs, bestLapMs }) {
-  const totalLaps  = laps.length
+export function StatsBar({
+  session, laps, pitStops, avgLapMs, bestLapMs, timingMessages = [], adjustedStandings,
+}) {
+  const totalLaps  = getHighestLapNumber(laps)
+  const lapsAfterPenalties = Math.max(0, totalLaps - getLapPenaltyCount(timingMessages))
   const pitCount   = Math.max(session?.reportedPitStopCount ?? 0, pitStops.length)
+  const ourAdjustedStanding = adjustedStandings?.rows?.find(
+    row => row.transponder === session?.kartNumber)
 
   return (
     <div className={styles.bar}>
       <div className={styles.kartId}>
         <span className={styles.kartLabel}>TRANSPONDER</span>
         <span className={styles.kartNum}>#{session?.kartNumber ?? '—'}</span>
+        {ourAdjustedStanding && (
+          <span className={styles.adjustedBadge}>
+            Adjusted P{ourAdjustedStanding.adjustedPosition} (raw P{ourAdjustedStanding.rawPosition})
+          </span>
+        )}
       </div>
 
       <Stat label="Laps" value={totalLaps || '—'} />
+      <Stat label="Laps after penalties" value={totalLaps ? lapsAfterPenalties : '—'} />
       <Stat label="Best lap" value={formatMs(bestLapMs)} highlight />
       <Stat label="Avg lap" value={formatMs(avgLapMs)} />
       <Stat label="Pit stops" value={pitCount} />

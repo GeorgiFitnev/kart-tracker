@@ -112,8 +112,28 @@ Pit laps are reconciled from provider Pits sections where available. Manual lap 
 authoritative; the legacy short/slow-lap heuristic is disabled by default and is only a fallback
 for providers that return no pit data.
 
-The dashboard's lap total matches all displayed completed laps, including pit laps. Apex repeated
-lap-number updates with a changed time are treated as corrections to that lap, not a new numbered lap.
+For Apex Timing sessions, KartTracker stores the comments feed per session and streams new notices
+to that session's dashboard. Current and historical selected-kart penalties have distinct alerts;
+dismissing an alert does not change its penalty calculation. "Laps after penalties" subtracts stored
+lap penalties from raw lap progress. A time penalty is added to the next minimum pit-time target,
+with a countdown shown as guidance only—the app cannot control pit release. The planner uses the
+official start time from the comments feed when it is available.
+
+The Strategy & Weather planner uses the live race clock, lap basis, pit history, drivers, and
+championship setup. Forecasts can use the selected circuit or a custom map pin; the browser can
+also set the pin from GPS after permission is granted. Open-Meteo resolves the pinned location's
+timezone, and hourly weather conditions include icons. It does not maintain a kart roster or kart
+pace: the shortest planned stint is an editable technical floor at least as large as the rules
+minimum and two average-lap times.
+
+Generation is deterministic and greedy: it starts from elapsed race time and remaining mandatory
+stops, allocates the longest legal stint first, keeps enough time and pits for the remaining stints,
+and leaves unavoidable short stints at the end. Closed-pit windows, minimum pit time, driver change
+and driving-total rules are validated before a plan is accepted. Future rows remain manually editable.
+
+Raw lap progress uses the highest completed lap number, including pit laps; "Laps after penalties"
+subtracts stored penalties from that total. Apex repeated lap-number updates with a changed time are
+treated as corrections to that lap, not a new numbered lap.
 
 Administrators can list active users, sessions, and accounts through `/api/admin/**`. Session
 termination is admin-only; normal dashboard reads allow administrators to view a session as read-only
@@ -131,12 +151,25 @@ The Live timing tab embeds the original public timing page URL saved on the sess
 remains mounted while hidden and is sandboxed; providers that block framing can be opened directly
 when an external-link fallback is added by the deployment.
 
+The Adjusted order tab shows only teams in the selected session's team category. It estimates standing
+after outstanding minimum pit-box time, using configured category stop requirements and either the
+track minimum, measured pit durations, or a manual pit-cost override. Reference lap can use recent
+field/category clean laps or a manual value. It is not a projected finishing order and does not apply
+five-lap penalties for missing stops; both could be considered as follow-up features.
+
 The Lane Performance view keeps pit-line configuration and long kart queues inside scrollable
 regions. The dashboard flex chain preserves a minimum height of zero so the lane panel can be
 scrolled instead of clipped.
 
 Lane assignments support a 30-second server-side random auto-assignment fallback. The session lane
 reset endpoint restores 3 or a configured 0-20 karts per line and clears the session queue state.
+
+The Lane Performance tab can create a share link for the active session. A teammate can open it
+without signing in to view that session's lane queues, add/remove unassigned kart slots, and assign
+a kart to a transponder from another device. Changes are pushed live to the manager dashboard and
+other lane viewers. The random link is session-specific, grants no timing/history access, and can
+be revoked; it is invalidated automatically when the session ends or a replacement link is made.
+Treat the link like a password and share it only with the team.
 
 Useful commands:
 
@@ -242,6 +275,8 @@ The lap on pit entry and the first completed lap after pit exit remain visible i
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | /api/timing/{sessionId}/laps | All laps |
+| GET | /api/timing/{sessionId}/messages | Session comments and penalty state |
+| POST | /api/timing/{sessionId}/messages/{messageId}/dismiss | Dismiss a timing alert |
 | GET | /api/timing/{sessionId}/comparison?top=3 | Compare against the fastest 3, 5, or 10 latest laps in the same color category |
 | GET | /api/timing/{sessionId}/stream | SSE live stream |
 | PUT | /api/timing/{sessionId}/laps/{lapId}/pit | Mark or unmark a lap as a pit lap |

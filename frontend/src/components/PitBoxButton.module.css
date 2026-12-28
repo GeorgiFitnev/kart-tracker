@@ -56,6 +56,17 @@
   font-weight: 600;
 }
 
+.pitGuidance {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.pitGuidance strong { color: var(--amber); }
+.pitGuidance small { color: var(--text-muted); }
+
 .notes {
   background: var(--bg-panel);
   border: 1px solid var(--border);

@@ -65,13 +65,32 @@ public abstract class TimingWebSocketClient {
     public record PitCountSignal(String kartNumber, int count) { }
 
     /** What one frame contained. */
-    protected record FeedResult(List<Lap> laps, List<PitSignal> pit, List<PitCountSignal> pitCounts) {
+    protected record FeedResult(
+            List<Lap> laps,
+            List<PitSignal> pit,
+            List<PitCountSignal> pitCounts,
+            List<ApexFrameParser.TimingComment> comments,
+            List<FieldStateService.ParticipantUpdate> fieldParticipants,
+            boolean fullFieldSnapshot) {
+        protected FeedResult(List<Lap> laps, List<PitSignal> pit, List<PitCountSignal> pitCounts) {
+            this(laps, pit, pitCounts, List.of(), List.of(), false);
+        }
+
+        protected FeedResult(
+                List<Lap> laps,
+                List<PitSignal> pit,
+                List<PitCountSignal> pitCounts,
+                List<ApexFrameParser.TimingComment> comments
+        ) {
+            this(laps, pit, pitCounts, comments, List.of(), false);
+        }
+
         protected FeedResult(List<Lap> laps, List<PitSignal> pit) {
-            this(laps, pit, List.of());
+            this(laps, pit, List.of(), List.of(), List.of(), false);
         }
 
         static FeedResult laps(List<Lap> laps) {
-            return new FeedResult(laps, List.of(), List.of());
+            return new FeedResult(laps, List.of(), List.of(), List.of(), List.of(), false);
         }
     }
 
@@ -80,6 +99,8 @@ public abstract class TimingWebSocketClient {
     @Autowired protected RaceSessionRepository sessionRepository;
     @Autowired protected PitStopService pitStopService;
     @Autowired protected PitLapDetectionService pitLapDetectionService;
+    @Autowired protected TimingMessageService timingMessageService;
+    @Autowired protected FieldStateService fieldStateService;
     @Autowired protected ObjectMapper objectMapper;
 
     @Value("${karttracker.timing.record-frames:false}")
@@ -333,7 +354,8 @@ public abstract class TimingWebSocketClient {
     private void processFeedResultForSession(
             FeedResult result, boolean historicalReplay, String expectedSessionId) {
         if (result == null || (result.laps().isEmpty() && result.pit().isEmpty()
-                && result.pitCounts().isEmpty())) return;
+                && result.pitCounts().isEmpty() && result.comments().isEmpty()
+                && result.fieldParticipants().isEmpty() && !result.fullFieldSnapshot())) return;
 
         if (sessionId == null) return;
         Optional<RaceSession> activeSession = sessionRepository.findById(sessionId)
@@ -341,6 +363,10 @@ public abstract class TimingWebSocketClient {
         if (activeSession.isEmpty()) return;
         RaceSession session = activeSession.get();
         if (expectedSessionId != null && !expectedSessionId.equals(session.getId())) return;
+
+        if (!result.comments().isEmpty()) {
+            timingMessageService.ingest(session.getId(), session.getKartNumber(), result.comments());
+        }
 
         for (PitCountSignal signal : result.pitCounts()) {
             if (getSource() != Lap.TimingSource.APEX_TIMING
@@ -414,6 +440,9 @@ public abstract class TimingWebSocketClient {
 
             log.info("[{}] Lap saved: kart={} lap={} time={}",
                     getSource(), saved.getKartNumber(), saved.getLapNumber(), saved.getFormattedLapTime());
+            if (!historicalReplay && fieldStateService != null) {
+                fieldStateService.recordLap(session.getId(), saved);
+            }
             if (session.getKartNumber().equals(saved.getKartNumber())) {
                 selectedKartLapChanged = true;
                 sseEmitterService.broadcastLap(session.getId(), saved);
@@ -429,6 +458,22 @@ public abstract class TimingWebSocketClient {
         if (!historicalReplay) {
             for (PitSignal signal : result.pit()) {
                 applyPitSignal(session, signal);
+            }
+
+            if (fieldStateService != null
+                    && (result.fullFieldSnapshot() || !result.fieldParticipants().isEmpty())) {
+                fieldStateService.applyProviderUpdates(
+                        session.getId(),
+                        result.fieldParticipants(),
+                        result.fullFieldSnapshot(),
+                        Instant.now());
+            }
+
+            if (sseEmitterService != null
+                    && (!result.laps().isEmpty() || !result.pit().isEmpty()
+                    || !result.pitCounts().isEmpty() || result.fullFieldSnapshot()
+                    || !result.fieldParticipants().isEmpty())) {
+                sseEmitterService.requestAdjustedStandingsUpdate(session.getId());
             }
         }
     }
@@ -460,11 +505,19 @@ public abstract class TimingWebSocketClient {
         boolean stopOpen = pitStopService.getOpenPitStop(session.getId(), signal.kartNumber()).isPresent();
         try {
             if (signal.entering() && !stopOpen) {
-                pitStopService.enterBox(
+                var stop = pitStopService.enterBox(
                         session, signal.kartNumber(), signal.teamName(), "Detected from live timing");
+                if (fieldStateService != null) {
+                    fieldStateService.updatePitState(
+                            session.getId(), signal.kartNumber(), signal.teamName(), true, stop.getEntryTime());
+                }
                 log.info("[{}] Kart {} entered the pit", getSource(), signal.kartNumber());
             } else if (!signal.entering() && stopOpen) {
                 pitStopService.exitBox(session, signal.kartNumber(), null);
+                if (fieldStateService != null) {
+                    fieldStateService.updatePitState(
+                            session.getId(), signal.kartNumber(), signal.teamName(), false, Instant.now());
+                }
                 log.info("[{}] Kart {} left the pit", getSource(), signal.kartNumber());
             }
         } catch (IllegalStateException e) {

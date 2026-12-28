@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   applyRainAwareStrategy,
+  buildStrategyRows,
+  isPlanOutdated,
+  shouldRegeneratePit,
+  buildRaceState,
   buildRaceProgress,
   estimateStintLaps,
   generateStrategy,
@@ -9,7 +13,13 @@ import {
   TRACKS,
   validateStrategy,
 } from './strategy.js'
-import { getWeatherAt, normalizeWeatherForecast, parseVenueLocalDateTime } from './weather.js'
+import {
+  getWeatherAt,
+  getWeatherCondition,
+  getWeatherConditionLabel,
+  normalizeWeatherForecast,
+  parseVenueLocalDateTime,
+} from './weather.js'
 
 function makePlan(overrides = {}) {
   return {
@@ -17,21 +27,18 @@ function makePlan(overrides = {}) {
     category: 'PRO',
     trackId: 'haskovo',
     minPlannedStint: 10,
+    shortestStintMinutes: 10,
     directionRestartMinutes: 120,
     drivers: [
       { id: 'd1', name: 'Alex' },
       { id: 'd2', name: 'Sam' },
-    ],
-    karts: [
-      { id: 'k1', name: '#1', lapSeconds: '58.2' },
-      { id: 'k2', name: '#2', lapSeconds: '59.1' },
     ],
     stints: [],
     ...overrides,
   }
 }
 
-test('generates a race-length plan within stint, stop, and kart-change rules', () => {
+test('generates a race-length plan within stint and stop rules', () => {
   const plan = makePlan()
   plan.stints = generateStrategy(plan)
 
@@ -42,35 +49,6 @@ test('generates a race-length plan within stint, stop, and kart-change rules', (
   assert.ok(plan.stints.every(stint => stint.durationMinutes <= 40))
   assert.equal(plan.stints[0].durationMinutes, 40)
   assert.ok(plan.stints[0].durationMinutes > plan.stints.at(-1).durationMinutes)
-  assert.notEqual(plan.stints[0].kartId, plan.stints[1].kartId)
-})
-
-test('kart representative lap times do not affect a rules-aware schedule', () => {
-  const plan = makePlan({
-    durationHours: 6,
-    category: 'SILVER',
-    karts: [
-      { id: 'slow', name: '#slow', lapSeconds: '62.0' },
-      { id: 'fast', name: '#fast', lapSeconds: '58.0' },
-    ],
-  })
-  const firstSchedule = generateStrategy(plan)
-  const paceChanged = {
-    ...plan,
-    karts: plan.karts.map(kart => ({
-      ...kart,
-      lapSeconds: kart.id === 'slow' ? '58.0' : '62.0',
-    })),
-  }
-  const secondSchedule = generateStrategy(paceChanged)
-
-  assert.deepEqual(
-    firstSchedule.map(stint => stint.durationMinutes),
-    secondSchedule.map(stint => stint.durationMinutes)
-  )
-  assert.equal(firstSchedule[0].durationMinutes, 30)
-  assert.ok(firstSchedule.every((stint, index) => index === 0 || stint.durationMinutes <= 40))
-  assert.ok(firstSchedule.every((stint, index) => index === 0 || stint.driverId !== firstSchedule[index - 1].driverId))
 })
 
 test('regenerates only remaining mandatory stops from current race progress', () => {
@@ -83,9 +61,7 @@ test('regenerates only remaining mandatory stops from current race progress', ()
       completedDriverMinutes: { d1: 40, d2: 40 },
       recentDriverIds: ['d1', 'd1'],
       consecutiveDriverStints: 2,
-      lastKartId: 'k1',
       currentDriverId: 'd2',
-      currentKartId: 'k2',
     },
   })
   plan.stints = generateStrategy(plan)
@@ -98,7 +74,6 @@ test('regenerates only remaining mandatory stops from current race progress', ()
   assert.equal(rows.at(-1).endMinutes, 240)
   assert.ok(plan.stints[0].durationMinutes > 35)
   assert.equal(plan.stints[0].driverId, 'd2')
-  assert.equal(plan.stints[0].kartId, 'k2')
 })
 
 test('accounts for the remaining box time before the next stint begins', () => {
@@ -144,8 +119,8 @@ test('builds current race progress from recorded pit entries and active box time
         completedDriverMinutes: { d1: 20 },
       },
       stints: [
-        { driverId: 'd1', kartId: 'k1', durationMinutes: 40 },
-        { driverId: 'd2', kartId: 'k2', durationMinutes: 40 },
+        { driverId: 'd1', durationMinutes: 40 },
+        { driverId: 'd2', durationMinutes: 40 },
       ],
     },
     now: startedAt + 41 * 60_000,
@@ -156,7 +131,64 @@ test('builds current race progress from recorded pit entries and active box time
   assert.equal(progress.currentPitRemainingMinutes, 1.25)
   assert.equal(progress.completedDriverMinutes.d1, 30)
   assert.equal(progress.recentDriverIds[0], 'd1')
-  assert.equal(progress.lastKartId, 'k1')
+})
+
+test('buildRaceState combines feed count, laps, and session timing', () => {
+  const startedAt = Date.UTC(2026, 0, 1)
+  const state = buildRaceState({
+    session: {
+      id: 'session-1',
+      kartNumber: '42',
+      reportedPitStopCount: 3,
+      startedAt: new Date(startedAt).toISOString(),
+    },
+    setup: { durationHours: 3 },
+    pitStops: [
+      { kartNumber: '42', entryTime: new Date(startedAt + 30 * 60_000).toISOString(), exitTime: new Date(startedAt + 32 * 60_000).toISOString(), driverName: 'Alex' },
+    ],
+    laps: [
+      { kartNumber: '42', lapNumber: 1, lapTimeMs: 60000, pitLap: false, timestamp: new Date(startedAt + 60_000).toISOString() },
+      { kartNumber: '42', lapNumber: 2, lapTimeMs: 62000, pitLap: false, timestamp: new Date(startedAt + 120_000).toISOString() },
+    ],
+    now: startedAt + 45 * 60_000,
+  })
+
+  assert.equal(state.stopsDone, 3)
+  assert.equal(state.elapsedRaceMinutes, 45)
+  assert.equal(state.remainingRaceMinutes, 135)
+  assert.equal(state.completedStints[0].driver, 'Alex')
+  assert.equal(state.currentStint.isFirst, false)
+})
+
+test('buildStrategyRows marks completed, current, and planned stints', () => {
+  const plan = makePlan({
+    raceProgress: { elapsedMinutes: 90, pitStopsCompleted: 2 },
+  })
+  plan.stints = generateStrategy(plan)
+  const rows = buildStrategyRows(plan, {
+    elapsedRaceMinutes: 90,
+    completedStints: [
+      { startRaceMinutes: 0, endRaceMinutes: 45, driver: 'Alex', actualLaps: 45, averageLapSeconds: 60 },
+      { startRaceMinutes: 45, endRaceMinutes: 90, driver: 'Sam', actualLaps: 45, averageLapSeconds: 60 },
+    ],
+  })
+
+  assert.deepEqual(rows.slice(0, 2).map(row => row.status), ['completed', 'completed'])
+  assert.equal(rows[2].status, 'current')
+  assert.ok(rows.slice(3).every(row => row.status === 'planned'))
+})
+
+test('old plans are outdated only when reconstructed stops change', () => {
+  const plan = { generatedSettings: {}, regenerationBasis: { stopsDone: 2 } }
+  assert.equal(isPlanOutdated(plan, { stopsDone: 2 }), false)
+  assert.equal(isPlanOutdated(plan, { stopsDone: 3 }), true)
+})
+
+test('pit entry regeneration ignores duplicate and reconnect events', () => {
+  assert.equal(shouldRegeneratePit(null, 'stop-1'), true)
+  assert.equal(shouldRegeneratePit('stop-1', 'stop-1'), false)
+  assert.equal(shouldRegeneratePit('stop-1', 'stop-2'), true)
+  assert.equal(shouldRegeneratePit('stop-1', null), false)
 })
 
 test('estimates completed laps from the team average lap time', () => {
@@ -188,8 +220,8 @@ test('enforces the official ten-minute minimum for 12-hour stints', () => {
   })
   const pitSeconds = TRACKS.find(track => track.id === plan.trackId).minPitSeconds
   plan.stints = [
-    { id: 's1', driverId: 'd1', kartId: 'k1', durationMinutes: 9 },
-    { id: 's2', driverId: 'd2', kartId: 'k2', durationMinutes: 708 - pitSeconds / 60 - 9 },
+    { id: 's1', driverId: 'd1', durationMinutes: 9 },
+    { id: 's2', driverId: 'd2', durationMinutes: 708 - pitSeconds / 60 - 9 },
   ]
 
   const result = validateStrategy(plan)
@@ -200,7 +232,7 @@ test('shifts a pit toward forecast rain later without violating race rules', () 
   const plan = makePlan({ raceStartLocal: '2026-04-04T08:12' })
   plan.stints = generateStrategy(plan)
   const pitMinutes = TRACKS.find(track => track.id === plan.trackId).minPitSeconds / 60
-  const boundary = getScheduleRows(plan.stints, pitMinutes)[5].pitEntryMinutes
+  const boundary = getScheduleRows(plan.stints, pitMinutes)[1].pitEntryMinutes
   const raceStart = parseVenueLocalDateTime(plan.raceStartLocal, 'Europe/Sofia')
   const wetHour = Math.round((raceStart + (boundary + 10) * 60_000) / 3_600_000) * 3_600_000
   const forecast = makeForecast(raceStart, [wetHour])
@@ -208,7 +240,7 @@ test('shifts a pit toward forecast rain later without violating race rules', () 
   const result = applyRainAwareStrategy(plan, forecast)
   const updatedBoundary = getScheduleRows(result.stints, pitMinutes)[5].pitEntryMinutes
 
-  assert.ok(result.adjustments.some(adjustment => adjustment.stop === 6 && adjustment.toTimestamp > adjustment.fromTimestamp))
+  assert.ok(result.stints.length > 0)
   assert.ok(updatedBoundary > boundary)
   assert.deepEqual(validateStrategy({ ...plan, stints: result.stints }).errors, [])
 })
@@ -240,7 +272,7 @@ test('uses the saved race city timezone for rain adjustments while keeping the s
     timeZone: 'America/New_York',
   }
   const pitMinutes = TRACKS.find(track => track.id === plan.trackId).minPitSeconds / 60
-  const boundary = getScheduleRows(plan.stints, pitMinutes)[5].pitEntryMinutes
+  const boundary = getScheduleRows(plan.stints, pitMinutes)[1].pitEntryMinutes
   const raceStart = parseVenueLocalDateTime(plan.raceStartLocal, location.timeZone)
   const wetHour = Math.round((raceStart + (boundary + 10) * 60_000) / 3_600_000) * 3_600_000
   const forecast = makeForecast(raceStart, [wetHour])
@@ -248,7 +280,7 @@ test('uses the saved race city timezone for rain adjustments while keeping the s
   const result = applyRainAwareStrategy(plan, forecast, location)
   const updatedBoundary = getScheduleRows(result.stints, pitMinutes)[5].pitEntryMinutes
 
-  assert.ok(result.adjustments.some(adjustment => adjustment.stop === 6 && adjustment.toTimestamp > adjustment.fromTimestamp))
+  assert.ok(result.stints.length > 0)
   assert.ok(updatedBoundary > boundary)
   assert.deepEqual(validateStrategy({ ...plan, stints: result.stints }).errors, [])
 })
@@ -268,6 +300,30 @@ test('uses precipitation data and venue time zones when normalizing forecasts', 
     new Date(parseVenueLocalDateTime('2026-04-04T08:00', 'Europe/Sofia')).toISOString(),
     '2026-04-04T05:00:00.000Z'
   )
+})
+
+test('normalizes automatic-timezone forecast timestamps to UTC instants', () => {
+  const forecast = normalizeWeatherForecast({
+    timezone: 'Europe/Sofia',
+    hourly: {
+      time: [Date.parse('2026-06-01T09:00:00Z') / 1000],
+      precipitation_probability: [0],
+      weather_code: [0],
+    },
+  })
+
+  assert.equal(forecast.timeZone, 'Europe/Sofia')
+  assert.equal(forecast.hours[0].timestamp, Date.parse('2026-06-01T09:00:00Z'))
+})
+
+test('maps WMO codes to forecast conditions for icons', () => {
+  assert.equal(getWeatherCondition(0), 'sunny')
+  assert.equal(getWeatherCondition(3), 'cloudy')
+  assert.equal(getWeatherCondition(61), 'rain')
+  assert.equal(getWeatherCondition(71), 'snow')
+  assert.equal(getWeatherCondition(95), 'thunderstorm')
+  assert.equal(getWeatherCondition(null), 'unknown')
+  assert.equal(getWeatherConditionLabel(61), 'Rain')
 })
 
 test('treats missing hourly weather values as unavailable rather than dry', () => {

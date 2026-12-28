@@ -7,11 +7,21 @@ import { formatDuration } from '../utils/format'
  * auto = true  → the live timing reports the pit; this only shows the status (no buttons).
  * auto = false → manual sessions: ENTER BOX / EXIT BOX buttons for the crew.
  */
-export function PitBoxButton({ isInBox, onEnter, onExit, openPitStop, auto = false }) {
+export function PitBoxButton({
+  isInBox,
+  onEnter,
+  onExit,
+  openPitStop,
+  auto = false,
+  minimumPitSeconds = 135,
+  timePenaltySeconds = 0,
+}) {
   const [notes,   setNotes]   = useState('')
   const [loading, setLoading] = useState(false)
   const [elapsed, setElapsed] = useState(null)
   const [error, setError] = useState('')
+  const requiredPitSeconds = minimumPitSeconds + timePenaltySeconds
+  const remainingMs = Math.max(0, requiredPitSeconds * 1000 - (elapsed ?? 0))
 
   // Tick box duration while in pit
   useEffect(() => {
@@ -54,6 +64,15 @@ export function PitBoxButton({ isInBox, onEnter, onExit, openPitStop, auto = fal
             <span className={styles.statusLabel}>ON TRACK</span>
           </>
         )}
+      </div>
+
+      <div className={styles.pitGuidance}>
+        <span>Minimum box time: {formatDuration(minimumPitSeconds * 1000)}</span>
+        {timePenaltySeconds > 0 && (
+          <span>Penalty time: +{formatDuration(timePenaltySeconds * 1000)}</span>
+        )}
+        {isInBox && <strong>Remaining: {formatDuration(remainingMs)}</strong>}
+        <small>Guidance only; the app cannot control pit release.</small>
       </div>
 
       {error && <div className={styles.error}>{error}</div>}

@@ -1,5 +1,7 @@
 package com.karttracker.service;
 
+import org.springframework.web.util.HtmlUtils;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -38,12 +40,20 @@ public class ApexFrameParser {
 
     public record KartInfo(String rowId, String categoryColor) {}
 
+    public record TimingComment(String time, String flag, String kartNumber, String text) {}
+
     /** entering = true: the kart came into the pit; false: it is back on track. */
     public record PitEvent(String kartNumber, boolean entering) {}
 
     public record PitStopCount(String kartNumber, int count) {}
 
-    public record Result(List<ParsedLap> laps, List<PitEvent> pitEvents, List<PitStopCount> pitStopCounts) {}
+    public record Result(
+            List<ParsedLap> laps,
+            List<PitEvent> pitEvents,
+            List<PitStopCount> pitStopCounts,
+            List<TimingComment> comments,
+            List<FieldStateService.ParticipantUpdate> fieldParticipants,
+            boolean fullFieldSnapshot) {}
 
     private static final int DEFAULT_KART_COL = 3;
     private static final int DEFAULT_LAPS_COL = -1;
@@ -56,6 +66,18 @@ public class ApexFrameParser {
     private static final Pattern GRID_CELL   = Pattern.compile("data-id=\"r(\\d+)c(\\d+)\"(?:\\s+class=\"([^\"]*)\")?[^>]*>([^<]*)<");
     private static final Pattern CELL_UPDATE = Pattern.compile("^r(\\d+)c(\\d+)\\|([^|]*)\\|(.*)$");
     private static final Pattern LAP_EVENT   = Pattern.compile("^r(\\d+)\\|\\*\\|(\\d+)(?:\\|.*)?$");
+    private static final Pattern COMMENT_ENTRY = Pattern.compile(
+            "<p\\b[^>]*>(.*?)</p>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern COMMENT_TIME = Pattern.compile(
+            "<b\\b[^>]*>([^<]*)</b>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern COMMENT_FLAG = Pattern.compile(
+            "data-flag\\s*=\\s*['\"]([^'\"]+)['\"]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NUMBER_ELEMENT = Pattern.compile(
+            "<(?:span|b|strong)\\b[^>]*>\\s*(\\d+)\\s*</(?:span|b|strong)>",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern LABELED_KART = Pattern.compile(
+            "(?i)(?:kart|team|equipo|equipa|n[º°o.]|#)\\s*[:#]?\\s*(\\d+)\\b");
+    private static final Pattern HTML_TAG = Pattern.compile("<[^>]*>");
 
     private final String pitInClass;
     private final String pitTimeClass;
@@ -124,7 +146,12 @@ public class ApexFrameParser {
         List<ParsedLap> laps = new ArrayList<>();
         List<PitEvent> pit = new ArrayList<>();
         List<PitStopCount> pitCounts = new ArrayList<>();
-        if (message == null || message.isEmpty()) return new Result(laps, pit, pitCounts);
+        List<TimingComment> comments = new ArrayList<>();
+        List<FieldStateService.ParticipantUpdate> fieldParticipants = new ArrayList<>();
+        boolean fullFieldSnapshot = false;
+        if (message == null || message.isEmpty()) {
+            return new Result(laps, pit, pitCounts, comments, fieldParticipants, false);
+        }
 
         for (String line : message.split("\\r?\\n")) {
             if (line.isEmpty()) continue;
@@ -137,7 +164,13 @@ public class ApexFrameParser {
                 continue;
             }
             if (line.startsWith("grid|")) {
-                loadGrid(line, pit, pitCounts);
+                loadGrid(line, pit, pitCounts, fieldParticipants);
+                fullFieldSnapshot = true;
+                continue;
+            }
+            if (line.startsWith("com|")) {
+                String[] parts = line.split("\\|", 3);
+                if (parts.length > 2) comments.addAll(parseComments(parts[2]));
                 continue;
             }
             if (line.charAt(0) != 'r') continue;
@@ -150,16 +183,19 @@ public class ApexFrameParser {
                 classes.computeIfAbsent(row, k -> new HashMap<>()).put(col, m.group(3));
                 if (col == statusCol || col == trackCol) checkPit(row, pit);
                 if (col == pitCountCol) checkPitStopCount(row, pitCounts);
+                addFieldParticipant(row, fieldParticipants);
                 continue;
             }
 
             m = LAP_EVENT.matcher(line);
             if (m.matches()) {
-                ParsedLap lap = lapEvent(m.group(1), Long.parseLong(m.group(2)));
+                String row = m.group(1);
+                ParsedLap lap = lapEvent(row, Long.parseLong(m.group(2)));
                 if (lap != null) laps.add(lap);
+                addFieldParticipant(row, fieldParticipants);
             }
         }
-        return new Result(laps, pit, pitCounts);
+        return new Result(laps, pit, pitCounts, comments, fieldParticipants, fullFieldSnapshot);
     }
 
     public synchronized void beginHistoricalReplay() {
@@ -212,7 +248,12 @@ public class ApexFrameParser {
 
     // ── internals ────────────────────────────────────────────────────────────
 
-    private void loadGrid(String line, List<PitEvent> pit, List<PitStopCount> pitCounts) {
+    private void loadGrid(
+            String line,
+            List<PitEvent> pit,
+            List<PitStopCount> pitCounts,
+            List<FieldStateService.ParticipantUpdate> fieldParticipants
+    ) {
         String[] parts = line.split("\\|", 3);   // grid | (empty) | <html>
         String html = parts.length > 2 ? parts[2] : "";
 
@@ -261,7 +302,30 @@ public class ApexFrameParser {
             inPit.put(row, now);
             String kart = cell(row, kartCol);
             if (kart != null && !kart.isBlank()) pit.add(new PitEvent(kart.trim(), now));
+            addFieldParticipant(row, fieldParticipants);
         }
+    }
+
+    private void addFieldParticipant(
+            String row,
+            List<FieldStateService.ParticipantUpdate> fieldParticipants
+    ) {
+        String kart = cell(row, kartCol);
+        if (kart == null || kart.isBlank()) return;
+        String categoryColor = cssClass(row, kartCol);
+        List<String> observedColors = classes.values().stream()
+                .map(columns -> columns.get(kartCol))
+                .filter(color -> color != null && !color.isBlank())
+                .toList();
+        String category = ApexCategoryClassifier.categoryFor(categoryColor, observedColors).orElse(null);
+        fieldParticipants.add(new FieldStateService.ParticipantUpdate(
+                kart.trim(),
+                cell(row, teamCol),
+                category,
+                categoryColor,
+                Math.max(lastLap.getOrDefault(row, 0), toInt(cell(row, lapsCol))),
+                parseNonNegativeInt(cell(row, pitCountCol)),
+                computeInPit(row)));
     }
 
     private void checkPit(String row, List<PitEvent> pit) {
@@ -283,6 +347,48 @@ public class ApexFrameParser {
         if (kart != null && !kart.isBlank()) {
             pitCounts.add(new PitStopCount(kart.trim(), count));
         }
+    }
+
+    private static List<TimingComment> parseComments(String html) {
+        if (html == null || html.isBlank()) return List.of();
+        List<TimingComment> comments = new ArrayList<>();
+        Matcher entries = COMMENT_ENTRY.matcher(html);
+        while (entries.find()) {
+            TimingComment comment = parseComment(entries.group(1));
+            if (comment != null) comments.add(comment);
+        }
+        if (comments.isEmpty() && !html.isBlank()) {
+            TimingComment comment = parseComment(html);
+            if (comment != null) comments.add(comment);
+        }
+        return List.copyOf(comments);
+    }
+
+    private static TimingComment parseComment(String html) {
+        Matcher timeMatch = COMMENT_TIME.matcher(html);
+        boolean hasTime = timeMatch.find();
+        String time = hasTime ? HtmlUtils.htmlUnescape(timeMatch.group(1)).trim() : "";
+        String afterTime = hasTime ? html.substring(timeMatch.end()) : html;
+
+        Matcher flagMatch = COMMENT_FLAG.matcher(html);
+        boolean hasFlag = flagMatch.find();
+        String flag = hasFlag ? flagMatch.group(1).trim().toLowerCase() : "";
+        Matcher kartMatch = NUMBER_ELEMENT.matcher(afterTime);
+        String kartNumber = kartMatch.find() ? kartMatch.group(1) : "";
+
+        if (kartNumber.isBlank()) {
+            Matcher labeledKart = LABELED_KART.matcher(
+                    HtmlUtils.htmlUnescape(HTML_TAG.matcher(afterTime).replaceAll(" ")));
+            if (labeledKart.find()) kartNumber = labeledKart.group(1);
+        }
+        String text = HtmlUtils.htmlUnescape(HTML_TAG.matcher(afterTime).replaceAll(" "))
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (!kartNumber.isBlank()) {
+            text = text.replaceFirst("^" + Pattern.quote(kartNumber) + "\\s*", "");
+        }
+        if (text.isBlank()) return null;
+        return new TimingComment(time, flag, kartNumber, text);
     }
 
     private boolean computeInPit(String row) {

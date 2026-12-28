@@ -29,6 +29,8 @@ public class LiveTimingService {
     private final AccountRepository accountRepository;
     private final PitStopService pitStopService;
     private final LaneQueueService laneQueueService;
+    private final LaneShareService laneShareService;
+    private final SseEmitterService sseEmitterService;
     private final FeedConnectionManager feedConnectionManager;
     private final ConcurrentHashMap<String, TimingWebSocketClient> clients = new ConcurrentHashMap<>();
 
@@ -77,9 +79,11 @@ public class LiveTimingService {
 
         activeSessions(ownerId).forEach(s -> {
             pitStopService.completeSessionKarts(s.getId());
+            laneShareService.revokeSessionShare(s.getId());
             s.setStatus(RaceSession.SessionStatus.FINISHED);
             s.setFinishedAt(Instant.now());
             sessionRepository.save(s);
+            sseEmitterService.broadcastLaneClosed(s.getId());
             disconnectSession(s.getId());
             log.info("Closed previous active session: {}", s.getId());
         });
@@ -108,9 +112,11 @@ public class LiveTimingService {
     public void finishSession(String sessionId) {
         sessionRepository.findById(sessionId).ifPresent(session -> {
             pitStopService.completeSessionKarts(sessionId);
+            laneShareService.revokeSessionShare(sessionId);
             session.setStatus(RaceSession.SessionStatus.FINISHED);
             session.setFinishedAt(Instant.now());
             sessionRepository.save(session);
+            sseEmitterService.broadcastLaneClosed(sessionId);
             disconnectSession(sessionId);
             log.info("Finished session {}", sessionId);
         });

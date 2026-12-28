@@ -140,7 +140,13 @@ public class ApexTimingClient extends TimingWebSocketClient {
         List<PitCountSignal> pitCounts = result.pitStopCounts().stream()
                 .map(count -> new PitCountSignal(count.kartNumber(), count.count()))
                 .toList();
-        return new FeedResult(laps, pit, pitCounts);
+        return new FeedResult(
+                laps,
+                pit,
+                pitCounts,
+                result.comments(),
+                result.fieldParticipants(),
+                result.fullFieldSnapshot());
     }
 
     private void scheduleSelectedKartHistory() {

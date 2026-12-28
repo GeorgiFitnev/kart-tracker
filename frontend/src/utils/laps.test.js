@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dedupeLaps, mergeLaps } from './laps.js'
+import { dedupeLaps, getHighestLapNumber, mergeLaps } from './laps.js'
 import { buildLapChartData, selectChartLaps } from './lapChart.js'
 
 test('dedupeLaps removes repeated lap numbers across duplicate ids', () => {
@@ -17,6 +17,15 @@ test('mergeLaps replaces an SSE lap with the same session lap key', () => {
   const incoming = { id: 2, kartNumber: '42', lapNumber: 4, pitLap: true }
 
   assert.deepEqual(mergeLaps([existing], incoming), [incoming])
+})
+
+test('getHighestLapNumber reports lap progress when a lap record is missing', () => {
+  assert.equal(getHighestLapNumber([
+    { lapNumber: 153 },
+    { lapNumber: 154 },
+    { lapNumber: 156 },
+  ]), 156)
+  assert.equal(getHighestLapNumber([]), 0)
 })
 
 test('lap chart limits and pit markers are deterministic', () => {

@@ -1,0 +1,31 @@
+.icon {
+  width: 1.65rem;
+  height: 1.65rem;
+  flex: 0 0 auto;
+  color: #fbbf24;
+}
+
+.sunny { color: #fbbf24; }
+.partly-cloudy { color: #facc15; }
+.cloudy,
+.fog { color: #9ca3af; }
+.drizzle,
+.rain,
+.snow { color: #60a5fa; }
+.thunderstorm { color: #c4b5fd; }
+.unknown { color: #9ca3af; }
+
+.icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.icon path[fill="currentColor"] { fill: currentColor; }
+.icon circle:not([fill]) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}

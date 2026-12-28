@@ -31,6 +31,7 @@ public class PitStopService {
     private final LapAnalysisService lapAnalysisService;
     private final SseEmitterService sseEmitterService;
     private final LaneQueueService laneQueueService;
+    private final TimingMessageService timingMessageService;
 
     /**
      * Called when pit crew presses "ENTER BOX".
@@ -118,6 +119,7 @@ public class PitStopService {
         // Compute pre-pit average immediately (post-pit will be computed on exit)
         lapAnalysisService.computeWindow(saved);
 
+        sseEmitterService.broadcastLaneUpdate(sessionId);
         sseEmitterService.broadcastPitEntry(sessionId, saved);
         return saved;
     }
@@ -157,6 +159,9 @@ public class PitStopService {
             );
         }
         pitStopRepository.save(pitStop);
+        if (session.getKartNumber().equals(kartNumber)) {
+            timingMessageService.markTimePenaltiesServedIfMet(sessionId, pitStop.getBoxDurationMs());
+        }
 
         log.info("Kart {} exited box at lap {} (pit stop #{}, duration {}ms)",
                 kartNumber, exitLap, pitStop.getId(), pitStop.getBoxDurationMs());
@@ -164,6 +169,7 @@ public class PitStopService {
         // Now we can compute the full window including post-pit laps
         LapWindowDto window = lapAnalysisService.computeWindow(pitStop);
 
+        sseEmitterService.broadcastLaneUpdate(sessionId);
         sseEmitterService.broadcastPitExit(sessionId, pitStop);
         return window;
     }
@@ -362,7 +368,9 @@ public class PitStopService {
         pitStop.setAssignedLaneKartTeamName(physicalKart.lastTeamName());
         pitStop.setAssignedLaneKartTransponderNumber(physicalKart.lastTransponderNumber());
         pitStop.setAssignedBy(PitStop.AssignedBy.MANUAL);
-        return pitStopRepository.save(pitStop);
+        PitStop saved = pitStopRepository.save(pitStop);
+        sseEmitterService.broadcastLaneUpdate(sessionId);
+        return saved;
     }
 
     private Long completedLaneKartId(PitStop stop) {
