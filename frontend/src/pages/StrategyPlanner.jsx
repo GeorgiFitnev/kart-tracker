@@ -11,6 +11,8 @@ import {
   generateStrategy,
   getDriverTimeLimits,
   getFirstStintLimit,
+  isPlanOutdated,
+  shouldRegeneratePit,
   validateStrategy,
 } from '../utils/strategy'
 import {
@@ -39,6 +41,8 @@ function createDefaultPlan(timeZone = TRACKS[0].timeZone, raceSetup = null) {
     drivers: [],
     stints: [],
     generatedSettings: null,
+    autoRegenerate: true,
+    regenerationBasis: null,
   }
 }
 
@@ -125,6 +129,9 @@ export function StrategyPlanner({
   const [weatherReload, setWeatherReload] = useState(0)
   const [weatherState, setWeatherState] = useState({ status: 'loading', forecast: null, error: '', trackId: '' })
   const lastAutoPitStopId = useRef(null)
+  const pitDebounceRef = useRef(null)
+  const [undoSnapshot, setUndoSnapshot] = useState(null)
+  const [regenerationSummary, setRegenerationSummary] = useState('')
   const durationHours = Number(plan.durationHours)
   const rules = RACE_RULES[durationHours] ?? RACE_RULES[6]
   const track = TRACKS.find(item => item.id === plan.trackId) ?? TRACKS[0]
@@ -144,6 +151,13 @@ export function StrategyPlanner({
     : null
   const raceStartTimestamp = parseVenueLocalDateTime(plan.raceStartLocal, forecastLocation.timeZone)
   const raceForecastHours = getRaceForecastHours(activeForecast, raceStartTimestamp, durationHours)
+  const raceState = buildRaceState({
+    session: raceSession,
+    setup: raceSetup,
+    pitStops: racePitStops,
+    laps: raceLaps,
+    now: Date.now(),
+  })
 
   useEffect(() => {
     if (!raceSetup) return
@@ -216,6 +230,7 @@ export function StrategyPlanner({
   const generatedSettings = settingsFor(plan)
   const planNeedsRefresh = plan.stints.length > 0
     && !sameSettings(plan.generatedSettings, generatedSettings)
+  const planOutdated = isPlanOutdated(plan, raceState)
 
   function updatePlan(key, value) {
     setPlan(current => ({ ...current, [key]: value }))
@@ -272,6 +287,15 @@ export function StrategyPlanner({
             }
           : current.raceProgress,
         generatedSettings: settingsFor(current),
+        regenerationBasis: raceProgress
+          ? {
+              stopsDone: raceProgress.pitStopsCompleted,
+              elapsedMinutes: raceProgress.elapsedMinutes,
+              avgLapSeconds: averageLapMs ? averageLapMs / 1000 : null,
+              generatedAt: new Date().toISOString(),
+              trigger: openPitStop ? 'pit-in' : 'manual',
+            }
+          : current.regenerationBasis,
       }))
       setGenerationError('')
       setWeatherMessage(getWeatherAdjustmentMessage(weatherResult, forecastReady, raceStartTimestamp, raceForecastHours))
@@ -296,9 +320,20 @@ export function StrategyPlanner({
     }, null)
     const pitStopId = openPitStop?.id ?? newestStop?.id
     if (pitStopId == null || (!openPitStop && recordedStopIds.size <= priorStopCount)) return
-    if (lastAutoPitStopId.current === pitStopId) return
-    if (createStrategy()) lastAutoPitStopId.current = pitStopId
-  }, [openPitStop?.id, plan.generatedSettings, racePitStops, raceSession?.id])
+    if (!shouldRegeneratePit(lastAutoPitStopId.current, pitStopId)) return
+    if (!plan.autoRegenerate) return
+    if (pitDebounceRef.current) window.clearTimeout(pitDebounceRef.current)
+    pitDebounceRef.current = window.setTimeout(() => {
+      setUndoSnapshot(plan)
+      if (createStrategy()) {
+        lastAutoPitStopId.current = pitStopId
+        setRegenerationSummary(`Plan regenerated after pit stop ${pitStopId}; completed stints are unchanged.`)
+      }
+    }, 2000)
+    return () => {
+      if (pitDebounceRef.current) window.clearTimeout(pitDebounceRef.current)
+    }
+  }, [openPitStop?.id, plan.generatedSettings, plan.autoRegenerate, racePitStops, raceSession?.id])
 
   function adjustCurrentPlanForRain() {
     if (validation.errors.length > 0) {
@@ -590,6 +625,14 @@ export function StrategyPlanner({
             <h2 id="strategy-heading">Stint schedule <span>{plan.stints.length} stints · {totalStopCount} stops ({completedStopCount} completed)</span></h2>
           </div>
           <div className={styles.actions}>
+            <label className={styles.field}>
+              <input
+                type="checkbox"
+                checked={plan.autoRegenerate !== false}
+                onChange={event => updatePlan('autoRegenerate', event.target.checked)}
+              />
+              <span>Regenerate automatically at every pit in</span>
+            </label>
             <button className={styles.secondaryButton} type="button" onClick={resetStints} disabled={plan.stints.length === 0}>
               Clear plan
             </button>
@@ -618,6 +661,32 @@ export function StrategyPlanner({
         {planNeedsRefresh && (
           <div className={styles.notice} role="status">
             Race setup changed since this plan was generated. Generate again, or keep editing the current stints.
+          </div>
+        )}
+        {(planOutdated || !plan.autoRegenerate && plan.regenerationBasis) && (
+          <div className={styles.notice} role="status">
+            Plan is outdated from the latest pit history.
+            <button className={styles.secondaryButton} type="button" onClick={createStrategy}>
+              Regenerate
+            </button>
+          </div>
+        )}
+        {regenerationSummary && (
+          <div className={styles.notice} role="status">
+            {regenerationSummary}
+            {undoSnapshot && (
+              <button
+                className={styles.secondaryButton}
+                type="button"
+                onClick={() => {
+                  setPlan(undoSnapshot)
+                  setUndoSnapshot(null)
+                  setRegenerationSummary('Previous strategy restored.')
+                }}
+              >
+                Undo
+              </button>
+            )}
           </div>
         )}
 

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {
   applyRainAwareStrategy,
   buildStrategyRows,
+  isPlanOutdated,
+  shouldRegeneratePit,
   buildRaceState,
   buildRaceProgress,
   estimateStintLaps,
@@ -168,6 +170,19 @@ test('buildStrategyRows marks completed, current, and planned stints', () => {
   assert.deepEqual(rows.slice(0, 2).map(row => row.status), ['completed', 'completed'])
   assert.equal(rows[2].status, 'current')
   assert.ok(rows.slice(3).every(row => row.status === 'planned'))
+})
+
+test('old plans are outdated only when reconstructed stops change', () => {
+  const plan = { generatedSettings: {}, regenerationBasis: { stopsDone: 2 } }
+  assert.equal(isPlanOutdated(plan, { stopsDone: 2 }), false)
+  assert.equal(isPlanOutdated(plan, { stopsDone: 3 }), true)
+})
+
+test('pit entry regeneration ignores duplicate and reconnect events', () => {
+  assert.equal(shouldRegeneratePit(null, 'stop-1'), true)
+  assert.equal(shouldRegeneratePit('stop-1', 'stop-1'), false)
+  assert.equal(shouldRegeneratePit('stop-1', 'stop-2'), true)
+  assert.equal(shouldRegeneratePit('stop-1', null), false)
 })
 
 test('estimates completed laps from the team average lap time', () => {

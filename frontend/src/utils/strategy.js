@@ -347,6 +347,18 @@ export function buildStrategyRows(plan, raceState = null) {
   return [...completed, ...future]
 }
 
+export function isPlanOutdated(plan, raceState) {
+  if (!plan?.generatedSettings || !raceState) return false
+  const basis = plan.regenerationBasis
+  if (!basis) return false
+  return Math.max(0, Number(basis.stopsDone) || 0)
+    !== Math.max(0, Number(raceState.stopsDone) || 0)
+}
+
+export function shouldRegeneratePit(lastStopId, nextStopId) {
+  return nextStopId != null && String(nextStopId) !== String(lastStopId ?? '')
+}
+
 export function generateStrategy(plan) {
   const durationHours = Number(plan.durationHours)
   const rules = RACE_RULES[durationHours]
