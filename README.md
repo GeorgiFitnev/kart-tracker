@@ -13,7 +13,7 @@ the selected feed to provide category data.
 | Layer    | Technology                             |
 |----------|----------------------------------------|
 | Frontend | React 18 + Vite 5, Recharts           |
-| Backend  | Spring Boot 3.5, Java 17               |
+| Backend  | Spring Boot 3.5, Java 17 (core API + race-setup service) |
 | Database | MySQL 8                                |
 | Live data | WebSocket (Spring client) → SSE push   |
 
@@ -32,6 +32,8 @@ karttracker/
 │       ├── model/        Lap, PitStop, RaceSession, LaneSetting
 │       ├── repository/   JPA repos for each entity
 │       └── dto/          LapWindowDto, LapComparisonDto
+├── services/
+│   └── race-setup/   Spring Boot service for race setup and blueprints
 └── frontend/         React/Vite app
     └── src/
         ├── components/   SessionSetup, StatsBar, LiveLapTicker, LapComparison,
@@ -84,7 +86,8 @@ curl -X POST "http://localhost:8088/api/timing/replay?source=APEX_TIMING&file=ap
 ### 3. Run the full stack with Docker Compose
 
 Install Docker Desktop (or Docker Engine with the Compose plugin), copy `.env.example` to `.env`,
-and replace both placeholder passwords with strong values:
+replace all example credentials with strong values, and use a 64-character hexadecimal value for
+`RACE_SETUP_DB_PASSWORD` (for example, generate one with `openssl rand -hex 32`):
 
 ```powershell
 Copy-Item .env.example .env
@@ -93,8 +96,9 @@ docker compose up --build -d
 
 Open `http://localhost:8088`. The frontend container serves the built site and proxies API and live SSE
 requests to the backend. MySQL is not published to the host; its data is stored in the `mysql-data`
-volume. On first startup, MySQL initializes the schema from
-[`init.sql`](backend/src/main/resources/db/init.sql).
+volume. The backend API remains the public facade; the race-setup service is private to the Compose
+network. On startup, a schema initializer creates the service-owned database and copies existing
+setup rows once from the core database. See [the architecture and migration notes](docs/architecture.md).
 
 Live timing connections are shared only when provider and resolved feed URL match. Each subscribed
 session receives parser output independently and is filtered by its own transponder.
@@ -224,6 +228,10 @@ mvn spring-boot:run   # requires Java 17, Maven 3.9+, and MySQL 8
 
 `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` can point to a local or managed MySQL instance.
 The existing H2 file under `backend/data` is not deleted or imported automatically.
+The core API also requires the race-setup service. Configure `RACE_SETUP_URL` and the matching
+`RACE_SETUP_INTERNAL_TOKEN` for both processes, and configure the service's `RACE_SETUP_DB_URL`,
+`RACE_SETUP_DB_USERNAME`, and `RACE_SETUP_DB_PASSWORD` for its separately provisioned database.
+See [the architecture and migration notes](docs/architecture.md) for the service's local setup.
 
 ### 5. Run the frontend without Docker
 

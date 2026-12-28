@@ -3,7 +3,6 @@ package com.karttracker.service;
 import com.karttracker.model.TimingMessage;
 import com.karttracker.model.RaceSession;
 import com.karttracker.repository.RaceSessionRepository;
-import com.karttracker.repository.RaceSetupRepository;
 import com.karttracker.repository.TimingMessageRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,10 +31,7 @@ class TimingMessageServiceTest {
     private RaceSessionRepository sessionRepository;
 
     @Mock
-    private RaceSetupRepository raceSetupRepository;
-
-    @Mock
-    private RaceBlueprintService raceBlueprintService;
+    private RaceSetupClient raceSetupClient;
 
     @Mock
     private SseEmitterService sseEmitterService;
@@ -76,7 +72,7 @@ class TimingMessageServiceTest {
                 .build();
         when(messageRepository.findBySessionIdOrderByCreatedAtDesc("session"))
                 .thenReturn(List.of(message));
-        when(raceSetupRepository.findById("session")).thenReturn(Optional.empty());
+        when(raceSetupClient.findSetup("session")).thenReturn(null);
         when(messageRepository.save(message)).thenReturn(message);
 
         timingMessageService.markTimePenaltiesServedIfMet("session", 164_999L);
