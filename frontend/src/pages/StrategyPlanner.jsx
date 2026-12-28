@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import styles from './StrategyPlanner.module.css'
 import {
   applyRainAwareStrategy,
@@ -21,11 +21,17 @@ import {
   getDefaultRaceStart,
   getRaceForecastHours,
   getWeatherAt,
+  getWeatherConditionLabel,
   normalizeWeatherForecast,
   OPEN_METEO_URL,
   parseVenueLocalDateTime,
 } from '../utils/weather'
 import { getEffectiveRaceStartTimestamp } from '../utils/timingMessages'
+import { WeatherIcon } from '../components/WeatherIcon'
+
+const WeatherLocationPicker = lazy(() =>
+  import('../components/WeatherLocationPicker')
+    .then(module => ({ default: module.WeatherLocationPicker })))
 
 const STORAGE_KEY = 'karttracker.pit-strategy.v2'
 const LEGACY_STORAGE_KEY = 'karttracker.pit-strategy.v1'
@@ -35,6 +41,7 @@ function createDefaultPlan(timeZone = TRACKS[0].timeZone, raceSetup = null) {
     durationHours: raceSetup?.durationHours ?? 6,
     category: 'PRO',
     trackId: raceSetup?.trackId ?? 'haskovo',
+    weatherLocation: null,
     raceStartLocal: getDefaultRaceStart(timeZone),
     minPlannedStint: 10,
     shortestStintMinutes: 10,
@@ -55,6 +62,16 @@ function isPlan(value) {
     && value.stints.every(stint => stint && typeof stint.id === 'string')
 }
 
+function isValidWeatherLocation(location) {
+  return location
+    && Number.isFinite(location.latitude)
+    && location.latitude >= -90
+    && location.latitude <= 90
+    && Number.isFinite(location.longitude)
+    && location.longitude >= -180
+    && location.longitude <= 180
+}
+
 function loadSavedPlan(timeZone, raceSetup = null) {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY)
@@ -65,6 +82,15 @@ function loadSavedPlan(timeZone, raceSetup = null) {
     }
     const migrated = { ...parsed }
     delete migrated.karts
+    migrated.weatherLocation = isValidWeatherLocation(parsed.weatherLocation)
+      ? {
+          latitude: parsed.weatherLocation.latitude,
+          longitude: parsed.weatherLocation.longitude,
+          name: typeof parsed.weatherLocation.name === 'string'
+            ? parsed.weatherLocation.name
+            : 'Pinned location',
+        }
+      : null
     migrated.shortestStintMinutes = Number(parsed.shortestStintMinutes)
       || Number(parsed.minPlannedStint)
       || 10
@@ -128,7 +154,9 @@ export function StrategyPlanner({
   const [generationError, setGenerationError] = useState('')
   const [weatherMessage, setWeatherMessage] = useState('')
   const [weatherReload, setWeatherReload] = useState(0)
-  const [weatherState, setWeatherState] = useState({ status: 'loading', forecast: null, error: '', trackId: '' })
+  const [weatherState, setWeatherState] = useState({
+    status: 'loading', forecast: null, error: '', locationKey: '', timeZone: '',
+  })
   const lastAutoPitStopId = useRef(null)
   const pitDebounceRef = useRef(null)
   const [undoSnapshot, setUndoSnapshot] = useState(null)
@@ -136,16 +164,28 @@ export function StrategyPlanner({
   const durationHours = Number(plan.durationHours)
   const rules = RACE_RULES[durationHours] ?? RACE_RULES[6]
   const track = TRACKS.find(item => item.id === plan.trackId) ?? TRACKS[0]
+  const customWeatherLocation = isValidWeatherLocation(plan.weatherLocation)
+    ? plan.weatherLocation
+    : null
   const useRaceLocation = raceLocation
-    && Number.isFinite(raceLocation.latitude)
-    && Number.isFinite(raceLocation.longitude)
+    && isValidWeatherLocation(raceLocation)
     && typeof raceLocation.city === 'string'
     && raceLocation.city.length > 0
     && typeof raceLocation.timeZone === 'string'
-  const forecastLocation = useRaceLocation ? raceLocation : track
-  const forecastLocationName = useRaceLocation ? raceLocation.city : track.name
-  const forecastLocationKey = `${forecastLocation.latitude},${forecastLocation.longitude},${forecastLocation.timeZone}`
-  const forecastReady = weatherState.status === 'loaded' && weatherState.trackId === forecastLocationKey
+  const baseForecastLocation = customWeatherLocation
+    ? {
+        ...customWeatherLocation,
+        city: customWeatherLocation.name || 'Pinned location',
+        timeZone: track.timeZone,
+      }
+    : useRaceLocation ? raceLocation : track
+  const forecastLocationKey = `${baseForecastLocation.latitude},${baseForecastLocation.longitude}`
+  const forecastTimeZone = weatherState.locationKey === forecastLocationKey && weatherState.timeZone
+    ? weatherState.timeZone
+    : baseForecastLocation.timeZone
+  const forecastLocation = { ...baseForecastLocation, timeZone: forecastTimeZone }
+  const forecastLocationName = baseForecastLocation.city ?? baseForecastLocation.name ?? track.name
+  const forecastReady = weatherState.status === 'loaded' && weatherState.locationKey === forecastLocationKey
   const activeForecast = forecastReady ? weatherState.forecast : null
   const sessionStartedAt = getEffectiveRaceStartTimestamp(raceSession, forecastLocation.timeZone)
   const effectiveRaceSession = raceSession && Number.isFinite(sessionStartedAt)
@@ -206,8 +246,15 @@ export function StrategyPlanner({
     url.searchParams.set('longitude', forecastLocation.longitude)
     url.searchParams.set('hourly', 'precipitation_probability,precipitation,rain,weather_code')
     url.searchParams.set('forecast_days', '16')
-    url.searchParams.set('timezone', 'UTC')
-    setWeatherState({ status: 'loading', forecast: null, error: '', trackId: forecastLocationKey })
+    url.searchParams.set('timezone', 'auto')
+    url.searchParams.set('timeformat', 'unixtime')
+    setWeatherState({
+      status: 'loading',
+      forecast: null,
+      error: '',
+      locationKey: forecastLocationKey,
+      timeZone: baseForecastLocation.timeZone,
+    })
     setWeatherMessage('')
 
     fetch(url, { signal: controller.signal })
@@ -216,11 +263,27 @@ export function StrategyPlanner({
         return response.json()
       })
       .then(data => {
-        setWeatherState({ status: 'loaded', forecast: normalizeWeatherForecast(data), error: '', trackId: forecastLocationKey })
+        if (typeof data?.timezone !== 'string' || !data.timezone) {
+          throw new Error('The forecast response did not include the selected location timezone.')
+        }
+        const forecast = normalizeWeatherForecast(data)
+        setWeatherState({
+          status: 'loaded',
+          forecast,
+          error: '',
+          locationKey: forecastLocationKey,
+          timeZone: forecast.timeZone,
+        })
       })
       .catch(error => {
         if (error.name === 'AbortError') return
-        setWeatherState({ status: 'error', forecast: null, error: error.message, trackId: forecastLocationKey })
+        setWeatherState({
+          status: 'error',
+          forecast: null,
+          error: error.message,
+          locationKey: forecastLocationKey,
+          timeZone: baseForecastLocation.timeZone,
+        })
       })
 
     return () => controller.abort()
@@ -353,7 +416,13 @@ export function StrategyPlanner({
   }
 
   function refreshWeather() {
-    setWeatherState({ status: 'loading', forecast: null, error: '', trackId: forecastLocationKey })
+    setWeatherState({
+      status: 'loading',
+      forecast: null,
+      error: '',
+      locationKey: forecastLocationKey,
+      timeZone: forecastLocation.timeZone,
+    })
     setWeatherReload(value => value + 1)
   }
 
@@ -519,7 +588,7 @@ export function StrategyPlanner({
               className={styles.secondaryButton}
               type="button"
               onClick={refreshWeather}
-              disabled={weatherState.status === 'loading' && weatherState.trackId === forecastLocationKey}
+              disabled={weatherState.status === 'loading' && weatherState.locationKey === forecastLocationKey}
             >
               Refresh forecast
             </button>
@@ -534,9 +603,20 @@ export function StrategyPlanner({
           </div>
         </div>
 
+        <Suspense fallback={<div className={styles.weatherStatus}>Loading map…</div>}>
+          <WeatherLocationPicker
+            location={baseForecastLocation}
+            onLocationChange={location => updatePlan('weatherLocation', {
+              ...location,
+              name: 'Pinned location',
+            })}
+            onReset={() => updatePlan('weatherLocation', null)}
+          />
+        </Suspense>
+
         <div className={styles.weatherStatus} role="status" aria-live="polite">
-          {!forecastReady && (weatherState.trackId !== forecastLocationKey || weatherState.status === 'loading') && 'Loading hourly forecast…'}
-          {!forecastReady && weatherState.trackId === forecastLocationKey && weatherState.status === 'error' && `Forecast unavailable: ${weatherState.error}`}
+          {!forecastReady && (weatherState.locationKey !== forecastLocationKey || weatherState.status === 'loading') && 'Loading hourly forecast…'}
+          {!forecastReady && weatherState.locationKey === forecastLocationKey && weatherState.status === 'error' && `Forecast unavailable: ${weatherState.error}`}
           {forecastReady && raceStartTimestamp === null && 'Enter a valid venue-local race start to align the forecast.'}
           {forecastReady && raceStartTimestamp !== null && (
             raceForecastHours.some(item => item.weather)
@@ -551,10 +631,14 @@ export function StrategyPlanner({
               {raceForecastHours.map(({ timestamp, weather }) => (
                 <div className={`${styles.weatherHour} ${weather?.rainScore >= 0.35 ? styles.wetHour : ''}`} key={timestamp}>
                   <span>{formatVenueTime(timestamp, forecastLocation.timeZone, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                  <strong>{weather ? (weather.rainScore >= 0.35 ? 'Rain risk' : 'Mostly dry') : 'No data'}</strong>
+                  <div className={styles.weatherCondition}>
+                    {weather && <WeatherIcon weatherCode={weather.weatherCode} />}
+                    <strong>{weather ? getWeatherConditionLabel(weather.weatherCode) : 'No data'}</strong>
+                  </div>
                   <small>
+                    {weather ? (weather.rainScore >= 0.35 ? 'Rain risk' : 'Mostly dry') : ''}
                     {weather?.probability !== null && weather?.probability !== undefined
-                      ? `${weather.probability}% chance`
+                      ? `${weather ? ' · ' : ''}${weather.probability}% chance`
                       : 'Chance unavailable'}
                     {weather?.precipitation !== null && weather?.precipitation !== undefined
                       ? ` · ${weather.precipitation.toFixed(1)} mm`
@@ -812,9 +896,9 @@ function Summary({ label, value }) {
   )
 }
 
-function pitWeatherLabel(weatherState, timestamp, trackId, timeZone) {
+function pitWeatherLabel(weatherState, timestamp, locationKey, timeZone) {
   const time = formatVenueTime(timestamp, timeZone, { day: 'numeric', month: 'short' })
-  if (weatherState.trackId !== trackId) return `${time} · forecast loading`
+  if (weatherState.locationKey !== locationKey) return `${time} · forecast loading`
   if (weatherState.status === 'loading') return `${time} · forecast loading`
   if (weatherState.status === 'error') return `${time} · forecast unavailable`
 

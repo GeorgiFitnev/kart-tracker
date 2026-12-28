@@ -84,6 +84,34 @@ function numberAt(values, index) {
     : null
 }
 
+export function getWeatherCondition(weatherCode) {
+  if (weatherCode === null || weatherCode === undefined) return 'unknown'
+  if (weatherCode === 0) return 'sunny'
+  if (weatherCode === 1 || weatherCode === 2) return 'partly-cloudy'
+  if (weatherCode === 3) return 'cloudy'
+  if (weatherCode === 45 || weatherCode === 48) return 'fog'
+  if ([51, 53, 55, 56, 57].includes(weatherCode)) return 'drizzle'
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(weatherCode)) return 'rain'
+  if ([71, 73, 75, 77, 85, 86].includes(weatherCode)) return 'snow'
+  if ([95, 96, 99].includes(weatherCode)) return 'thunderstorm'
+  return 'unknown'
+}
+
+export function getWeatherConditionLabel(weatherCode) {
+  const labels = {
+    sunny: 'Clear',
+    'partly-cloudy': 'Partly cloudy',
+    cloudy: 'Cloudy',
+    fog: 'Fog',
+    drizzle: 'Drizzle',
+    rain: 'Rain',
+    snow: 'Snow',
+    thunderstorm: 'Thunderstorm',
+    unknown: 'Weather unavailable',
+  }
+  return labels[getWeatherCondition(weatherCode)]
+}
+
 function scoreRain({ probability, precipitation, weatherCode }) {
   if (probability === null && precipitation === null && weatherCode === null) return null
   const probabilityScore = probability === null ? 0 : Math.max(0, Math.min(1, probability / 100))
@@ -108,8 +136,17 @@ export function normalizeWeatherForecast(data) {
     throw new Error('The forecast response did not contain precipitation or weather-code data.')
   }
 
+  const timeZone = typeof data.timezone === 'string' && data.timezone
+    ? data.timezone
+    : 'UTC'
   const hours = hourly.time.map((time, index) => {
-    const timestamp = Date.parse(time.endsWith('Z') ? time : `${time}Z`)
+    const timestamp = typeof time === 'number'
+      ? time * 1000
+      : typeof time === 'string'
+        ? time.endsWith('Z')
+          ? Date.parse(time)
+          : parseVenueLocalDateTime(time.slice(0, 16), timeZone)
+        : NaN
     if (!Number.isFinite(timestamp)) {
       throw new Error('The forecast response contained an invalid hourly timestamp.')
     }
@@ -127,7 +164,7 @@ export function normalizeWeatherForecast(data) {
     }
   })
 
-  return { hours }
+  return { hours, timeZone }
 }
 
 export function getWeatherAt(forecast, timestamp) {

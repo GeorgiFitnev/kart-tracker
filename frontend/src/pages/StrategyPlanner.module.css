@@ -457,6 +457,18 @@
   font-size: 0.77rem;
 }
 
+.weatherCondition {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.7rem;
+}
+
+.weatherCondition strong {
+  color: var(--text-secondary);
+  font-size: 0.77rem;
+}
+
 .weatherHour.wetHour {
   background: rgba(59, 130, 246, 0.1);
   border-color: rgba(96, 165, 250, 0.38);

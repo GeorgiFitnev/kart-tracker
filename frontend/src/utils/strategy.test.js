@@ -13,7 +13,13 @@ import {
   TRACKS,
   validateStrategy,
 } from './strategy.js'
-import { getWeatherAt, normalizeWeatherForecast, parseVenueLocalDateTime } from './weather.js'
+import {
+  getWeatherAt,
+  getWeatherCondition,
+  getWeatherConditionLabel,
+  normalizeWeatherForecast,
+  parseVenueLocalDateTime,
+} from './weather.js'
 
 function makePlan(overrides = {}) {
   return {
@@ -294,6 +300,30 @@ test('uses precipitation data and venue time zones when normalizing forecasts', 
     new Date(parseVenueLocalDateTime('2026-04-04T08:00', 'Europe/Sofia')).toISOString(),
     '2026-04-04T05:00:00.000Z'
   )
+})
+
+test('normalizes automatic-timezone forecast timestamps to UTC instants', () => {
+  const forecast = normalizeWeatherForecast({
+    timezone: 'Europe/Sofia',
+    hourly: {
+      time: [Date.parse('2026-06-01T09:00:00Z') / 1000],
+      precipitation_probability: [0],
+      weather_code: [0],
+    },
+  })
+
+  assert.equal(forecast.timeZone, 'Europe/Sofia')
+  assert.equal(forecast.hours[0].timestamp, Date.parse('2026-06-01T09:00:00Z'))
+})
+
+test('maps WMO codes to forecast conditions for icons', () => {
+  assert.equal(getWeatherCondition(0), 'sunny')
+  assert.equal(getWeatherCondition(3), 'cloudy')
+  assert.equal(getWeatherCondition(61), 'rain')
+  assert.equal(getWeatherCondition(71), 'snow')
+  assert.equal(getWeatherCondition(95), 'thunderstorm')
+  assert.equal(getWeatherCondition(null), 'unknown')
+  assert.equal(getWeatherConditionLabel(61), 'Rain')
 })
 
 test('treats missing hourly weather values as unavailable rather than dry', () => {

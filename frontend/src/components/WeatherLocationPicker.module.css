@@ -1,0 +1,103 @@
+.picker {
+  margin-bottom: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.65rem 0.75rem;
+  background: rgba(10, 12, 15, 0.6);
+}
+
+.controls > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.controls strong {
+  color: var(--text-primary);
+  font-size: 0.78rem;
+}
+
+.controls span,
+.footer {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.buttons button {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border-lit);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.buttons button:hover {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.map {
+  width: 100%;
+  height: 250px;
+  background: #dce6e8;
+}
+
+.pinIcon {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+}
+
+.pinIcon span {
+  width: 16px;
+  height: 16px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: var(--red);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  transform: rotate(-45deg);
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 1.8rem;
+  padding: 0.45rem 0.75rem;
+  background: rgba(10, 12, 15, 0.6);
+  font-family: var(--font-mono);
+}
+
+@media (max-width: 680px) {
+  .controls {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .map {
+    height: 220px;
+  }
+
+  .footer {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+}

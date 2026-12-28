@@ -120,8 +120,11 @@ with a countdown shown as guidance only—the app cannot control pit release. Th
 official start time from the comments feed when it is available.
 
 The Strategy & Weather planner uses the live race clock, lap basis, pit history, drivers, and
-championship setup. It does not maintain a kart roster or kart pace: the shortest planned stint
-is an editable technical floor at least as large as the rules minimum and two average-lap times.
+championship setup. Forecasts can use the selected circuit or a custom map pin; the browser can
+also set the pin from GPS after permission is granted. Open-Meteo resolves the pinned location's
+timezone, and hourly weather conditions include icons. It does not maintain a kart roster or kart
+pace: the shortest planned stint is an editable technical floor at least as large as the rules
+minimum and two average-lap times.
 
 Generation is deterministic and greedy: it starts from elapsed race time and remaining mandatory
 stops, allocates the longest legal stint first, keeps enough time and pits for the remaining stints,
