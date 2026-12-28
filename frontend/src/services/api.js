@@ -41,6 +41,13 @@ export const TimingAPI = {
     request(`/timing/${sessionId}/messages/${messageId}/dismiss`, { method: 'POST' }),
   getLapComparison: (sessionId, top) =>
     request(`/timing/${sessionId}/comparison?top=${top}`),
+  getAdjustedStandings: (sessionId) =>
+    request(`/timing/${sessionId}/adjusted-standings`),
+  updateAdjustedStandingsSettings: (sessionId, body) =>
+    request(`/timing/${sessionId}/adjusted-standings/settings`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
   setLapPitFlag: (sessionId, lapId, pitLap) =>
     request(`/timing/${sessionId}/laps/${lapId}/pit`, {
       method: 'PUT',
@@ -122,6 +129,7 @@ export function createTimingStream(sessionId, handlers) {
   es.addEventListener('pit-count', (e) => handlers.onPitCount?.(JSON.parse(e.data)))
   es.addEventListener('timing-message', (e) => handlers.onTimingMessage?.(JSON.parse(e.data)))
   es.addEventListener('official-race-start', (e) => handlers.onOfficialRaceStart?.(JSON.parse(e.data)))
+  es.addEventListener('adjusted-standings-update', (e) => handlers.onAdjustedStandingsUpdate?.(JSON.parse(e.data)))
   es.addEventListener('lane-update', (e) => handlers.onLaneUpdate?.(JSON.parse(e.data)))
   es.onerror = (e) => handlers.onError?.(e)
 

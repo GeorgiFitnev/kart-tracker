@@ -20,6 +20,10 @@ export function useRaceData() {
   const [error, setError]           = useState(null)
   const [raceSetup, setRaceSetup] = useState(null)
   const [timingMessages, setTimingMessages] = useState([])
+  const [adjustedStandings, setAdjustedStandings] = useState(null)
+  const [adjustedStandingsLoading, setAdjustedStandingsLoading] = useState(false)
+  const [adjustedStandingsSaving, setAdjustedStandingsSaving] = useState(false)
+  const [adjustedStandingsError, setAdjustedStandingsError] = useState('')
 
   const refreshPitStops = useCallback(async (sessionId, kartNumber) => {
     const [ownStops, allStops] = await Promise.all([
@@ -118,6 +122,48 @@ export function useRaceData() {
     return () => { active = false }
   }, [session?.id, session?.timingSource, comparisonTopCount])
 
+  const refreshAdjustedStandings = useCallback(async (showLoading = false) => {
+    if (!session?.id) return null
+    if (showLoading) setAdjustedStandingsLoading(true)
+    try {
+      const next = await TimingAPI.getAdjustedStandings(session.id)
+      setAdjustedStandings(next)
+      setAdjustedStandingsError('')
+      return next
+    } catch (requestError) {
+      setAdjustedStandingsError(requestError.message)
+      return null
+    } finally {
+      if (showLoading) setAdjustedStandingsLoading(false)
+    }
+  }, [session?.id])
+
+  useEffect(() => {
+    if (!session?.id) {
+      setAdjustedStandings(null)
+      setAdjustedStandingsError('')
+      setAdjustedStandingsLoading(false)
+      return
+    }
+    refreshAdjustedStandings(true)
+  }, [session?.id, refreshAdjustedStandings])
+
+  const saveAdjustedStandingsSettings = useCallback(async settings => {
+    if (!session?.id) return
+    setAdjustedStandingsSaving(true)
+    setAdjustedStandingsError('')
+    try {
+      const next = await TimingAPI.updateAdjustedStandingsSettings(session.id, settings)
+      setAdjustedStandings(next)
+      return next
+    } catch (requestError) {
+      setAdjustedStandingsError(requestError.message)
+      throw requestError
+    } finally {
+      setAdjustedStandingsSaving(false)
+    }
+  }, [session?.id])
+
   const setLapPitFlag = useCallback(async (lap, pitLap) => {
     if (!session || lap.id == null) return
     try {
@@ -199,6 +245,9 @@ export function useRaceData() {
           : previous)
       }
     },
+    onAdjustedStandingsUpdate: data => {
+      if (data.sessionId === session?.id) refreshAdjustedStandings()
+    },
   })
 
   // ── Actions ───────────────────────────────────────────────────────────────
@@ -218,6 +267,7 @@ export function useRaceData() {
     setOpenPitStop(null)
     setTimingMessages([])
     setLapComparison(null)
+    setAdjustedStandings(null)
     setRaceSetup(await RaceAPI.getSetup(newSession.id).catch(() => null))
     return newSession
   }, [])
@@ -307,11 +357,16 @@ export function useRaceData() {
     avgLapMs, bestLapMs, cleanLaps,
     lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
     raceSetup, timingMessages,
+    adjustedStandings,
+    adjustedStandingsLoading,
+    adjustedStandingsSaving,
+    adjustedStandingsError,
     // actions
     startSession, finishSession, enterBox, exitBox, addManualLap,
     assignLane, saveLaneNames, saveRaceSetup, addLaneKart, removeLaneKart,
     setLapPitFlag,
     dismissTimingMessage,
+    saveAdjustedStandingsSettings,
     laneNames,
     reload: loadSession,
   }

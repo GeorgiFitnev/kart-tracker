@@ -69,6 +69,12 @@ public class HammerTimingClient extends TimingWebSocketClient {
         List<PitSignal> pitSignals = result.pitEvents().stream()
                 .map(event -> new PitSignal(event.kartNumber(), event.entering()))
                 .toList();
-        return new FeedResult(laps, pitSignals);
+        return new FeedResult(
+                laps,
+                pitSignals,
+                List.of(),
+                List.of(),
+                result.fieldParticipants(),
+                result.fullFieldSnapshot());
     }
 }

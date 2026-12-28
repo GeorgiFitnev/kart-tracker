@@ -16,17 +16,30 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SseEmitterService {
 
+    private static final long ADJUSTED_UPDATE_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(2);
+    private static final ScheduledExecutorService ADJUSTED_UPDATE_EXECUTOR =
+            Executors.newSingleThreadScheduledExecutor(task -> {
+                Thread thread = new Thread(task, "adjusted-standings-sse");
+                thread.setDaemon(true);
+                return thread;
+            });
+
     private final ObjectMapper objectMapper;
 
     // sessionId → list of active SSE emitters
     private final Map<String, List<SseEmitter>> sessionEmitters = new ConcurrentHashMap<>();
     private final Map<String, List<SseEmitter>> laneEmitters = new ConcurrentHashMap<>();
+    private final Map<String, AdjustedUpdateThrottle> adjustedUpdateThrottles = new ConcurrentHashMap<>();
 
     public SseEmitter createEmitter(String sessionId) {
         return createEmitter(sessionId, sessionEmitters, false);
@@ -46,6 +59,29 @@ public class SseEmitterService {
         broadcast(sessionId, "lane-closed", Map.of("sessionId", sessionId));
         List<SseEmitter> emitters = laneEmitters.remove(sessionId);
         if (emitters != null) emitters.forEach(SseEmitter::complete);
+    }
+
+    public void requestAdjustedStandingsUpdate(String sessionId) {
+        List<SseEmitter> emitters = sessionEmitters.get(sessionId);
+        if (emitters == null || emitters.isEmpty()) return;
+
+        AdjustedUpdateThrottle throttle =
+                adjustedUpdateThrottles.computeIfAbsent(sessionId, ignored -> new AdjustedUpdateThrottle());
+        long now = System.nanoTime();
+        boolean sendNow = false;
+        synchronized (throttle) {
+            long remaining = throttle.lastSentNanos + ADJUSTED_UPDATE_INTERVAL_NANOS - now;
+            if (throttle.lastSentNanos == 0 || remaining <= 0) {
+                throttle.lastSentNanos = now;
+                sendNow = true;
+            } else if (throttle.pending == null) {
+                throttle.pending = ADJUSTED_UPDATE_EXECUTOR.schedule(
+                        () -> sendTrailingAdjustedUpdate(sessionId, throttle),
+                        remaining,
+                        TimeUnit.NANOSECONDS);
+            }
+        }
+        if (sendNow) sendAdjustedUpdate(sessionId);
     }
 
     public int emitterCount(String sessionId) {
@@ -154,5 +190,22 @@ public class SseEmitterService {
             emitters.remove(emitter);
             log.info("SSE client disconnected from session {}", sessionId);
         }
+    }
+
+    private void sendTrailingAdjustedUpdate(String sessionId, AdjustedUpdateThrottle throttle) {
+        synchronized (throttle) {
+            throttle.lastSentNanos = System.nanoTime();
+            throttle.pending = null;
+        }
+        sendAdjustedUpdate(sessionId);
+    }
+
+    private void sendAdjustedUpdate(String sessionId) {
+        broadcast(sessionId, "adjusted-standings-update", Map.of("sessionId", sessionId));
+    }
+
+    private static final class AdjustedUpdateThrottle {
+        private long lastSentNanos;
+        private ScheduledFuture<?> pending;
     }
 }

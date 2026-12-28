@@ -15,7 +15,12 @@ public class HammerTimingParser {
 
     public record PitEvent(String kartNumber, boolean entering) {}
 
-    public record Result(List<ParsedLap> laps, List<PitEvent> pitEvents) {}
+    public record Result(
+            List<ParsedLap> laps,
+            List<PitEvent> pitEvents,
+            List<FieldStateService.ParticipantUpdate> fieldParticipants,
+            boolean fullFieldSnapshot
+    ) {}
 
     private final Map<String, ParticipantState> participants = new HashMap<>();
 
@@ -26,33 +31,41 @@ public class HammerTimingParser {
     public synchronized Result parse(JsonNode message) {
         List<ParsedLap> laps = new ArrayList<>();
         List<PitEvent> pitEvents = new ArrayList<>();
+        List<FieldStateService.ParticipantUpdate> fieldParticipants = new ArrayList<>();
         String type = message.path("type").asText();
         JsonNode data = message.path("data");
+        boolean fullFieldSnapshot = false;
 
         switch (type) {
             case "session_snapshot" -> {
                 JsonNode standings = data.path("standings");
                 if (standings.isArray()) {
-                    standings.forEach(row -> updateStanding(row, laps, pitEvents));
+                    standings.forEach(row -> updateStanding(row, laps, pitEvents, fieldParticipants));
+                    fullFieldSnapshot = true;
                 }
             }
             case "standings_delta" -> {
                 JsonNode changes = data.path("changes");
                 if (changes.isArray()) {
-                    changes.forEach(row -> updateStanding(row, laps, pitEvents));
+                    changes.forEach(row -> updateStanding(row, laps, pitEvents, fieldParticipants));
                 }
             }
-            case "lap_recorded" -> addRecordedLap(data, laps);
+            case "lap_recorded" -> addRecordedLap(data, laps, fieldParticipants);
             default -> { }
         }
 
-        return new Result(List.copyOf(laps), List.copyOf(pitEvents));
+        return new Result(
+                List.copyOf(laps),
+                List.copyOf(pitEvents),
+                List.copyOf(fieldParticipants),
+                fullFieldSnapshot);
     }
 
     private void updateStanding(
             JsonNode row,
             List<ParsedLap> laps,
-            List<PitEvent> pitEvents
+            List<PitEvent> pitEvents,
+            List<FieldStateService.ParticipantUpdate> fieldParticipants
     ) {
         String participantId = text(row, "participant_id");
         if (participantId.isBlank()) return;
@@ -69,21 +82,27 @@ public class HammerTimingParser {
         if (currentLap >= 0) state.laps = Math.max(state.laps, currentLap);
 
         JsonNode inPits = row.get("in_pits");
-        if (!inPitsIsBoolean(inPits)) return;
-
-        boolean currentPitState = inPits.asBoolean();
-        if (state.inPits == null) {
-            if (currentPitState && !state.kartNumber.isBlank()) {
-                pitEvents.add(new PitEvent(state.kartNumber, true));
+        if (inPitsIsBoolean(inPits)) {
+            boolean currentPitState = inPits.asBoolean();
+            if (state.inPits == null) {
+                if (currentPitState && !state.kartNumber.isBlank()) {
+                    pitEvents.add(new PitEvent(state.kartNumber, true));
+                }
+            } else if (state.inPits != currentPitState && !state.kartNumber.isBlank()) {
+                pitEvents.add(new PitEvent(state.kartNumber, currentPitState));
             }
-        } else if (state.inPits != currentPitState && !state.kartNumber.isBlank()) {
-            pitEvents.add(new PitEvent(state.kartNumber, currentPitState));
+            state.inPits = currentPitState;
         }
-        state.inPits = currentPitState;
+        fieldParticipants.add(state.toUpdate());
     }
 
-    private void addRecordedLap(JsonNode data, List<ParsedLap> laps) {
+    private void addRecordedLap(
+            JsonNode data,
+            List<ParsedLap> laps,
+            List<FieldStateService.ParticipantUpdate> fieldParticipants
+    ) {
         String participantId = text(data, "participant_id");
+        if (participantId.isBlank()) return;
         ParticipantState state = participants.computeIfAbsent(participantId, ignored -> new ParticipantState());
         updateIdentity(state, data);
         if (state.kartNumber.isBlank()) return;
@@ -96,6 +115,7 @@ public class HammerTimingParser {
 
         laps.add(new ParsedLap(state.kartNumber, lapNumber, lapTimeMs, state.category));
         state.laps = lapNumber;
+        fieldParticipants.add(state.toUpdate());
     }
 
     private static void updateIdentity(ParticipantState state, JsonNode row) {
@@ -104,6 +124,11 @@ public class HammerTimingParser {
 
         String category = text(row, "category");
         if (!category.isBlank()) state.category = category;
+        String teamName = text(row, "team_name");
+        if (teamName.isBlank()) teamName = text(row, "team");
+        if (teamName.isBlank()) teamName = text(row, "teamName");
+        if (teamName.isBlank()) teamName = text(row, "name");
+        if (!teamName.isBlank()) state.teamName = teamName;
     }
 
     private static String text(JsonNode node, String field) {
@@ -146,8 +171,20 @@ public class HammerTimingParser {
 
     private static final class ParticipantState {
         private String kartNumber = "";
+        private String teamName;
         private String category;
         private int laps;
         private Boolean inPits;
+
+        private FieldStateService.ParticipantUpdate toUpdate() {
+            return new FieldStateService.ParticipantUpdate(
+                    kartNumber,
+                    teamName,
+                    category,
+                    null,
+                    laps,
+                    null,
+                    inPits);
+        }
     }
 }

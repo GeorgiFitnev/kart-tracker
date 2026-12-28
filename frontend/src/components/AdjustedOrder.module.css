@@ -1,0 +1,269 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  width: 100%;
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.6rem);
+  color: var(--text-primary);
+}
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.kicker {
+  color: var(--amber);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.header h1 {
+  margin-top: 0.25rem;
+  font-size: clamp(1.5rem, 2.5vw, 2rem);
+}
+
+.header p {
+  margin-top: 0.25rem;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+.settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+
+.scope {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border-lit);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.settings select,
+.settings input {
+  min-height: 2rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border-lit);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+}
+
+.help {
+  display: inline-grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: 0 0 auto;
+  border: 1px solid var(--border-lit);
+  border-radius: 50%;
+  color: var(--amber);
+  cursor: help;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.status,
+.error,
+.empty {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.error,
+.formError {
+  color: var(--red);
+}
+
+.tableWrap {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-panel);
+}
+
+.tableWrap table {
+  width: 100%;
+  min-width: 1000px;
+  border-collapse: collapse;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.tableWrap th,
+.tableWrap td {
+  padding: 0.6rem 0.7rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.tableWrap th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tableWrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.tableWrap tbody tr:hover {
+  background: var(--bg-hover);
+}
+
+.ourTeam {
+  background: rgba(245, 166, 35, 0.1);
+  outline: 1px solid var(--amber-dim);
+}
+
+.position {
+  color: var(--amber);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.gained {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.lost {
+  color: var(--red);
+  font-weight: 700;
+}
+
+.teamCell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.teamCell strong {
+  color: var(--text-primary);
+}
+
+.teamCell span,
+.fallback {
+  color: var(--text-muted);
+  font-size: 0.62rem;
+}
+
+.fallback {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--amber-dim);
+}
+
+.empty {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-card);
+}
+
+.currentValues {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.8rem 1.5rem;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.currentValues > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.currentValues strong {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.currentValues small {
+  font-size: 0.62rem;
+}
+
+.settings {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.settings button {
+  min-height: 2rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--amber-dim);
+  border-radius: 4px;
+  background: rgba(245, 166, 35, 0.12);
+  color: var(--amber);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.settings button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.formError {
+  align-self: center;
+  font-size: 0.68rem;
+}
+
+@media (max-width: 680px) {
+  .header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .settings {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.Instant;
 
 @Repository
 public interface LapRepository extends JpaRepository<Lap, Long> {
@@ -16,6 +17,20 @@ public interface LapRepository extends JpaRepository<Lap, Long> {
     List<Lap> findBySessionIdAndKartNumberOrderByLapNumberAsc(String sessionId, String kartNumber);
 
     List<Lap> findBySessionIdOrderByLapNumberAsc(String sessionId);
+
+    @Query("""
+        SELECT l FROM Lap l
+        WHERE l.sessionId = :sessionId
+          AND l.timestamp >= :from
+          AND l.timestamp <= :to
+          AND l.pitLap = false
+        ORDER BY l.timestamp DESC
+        """)
+    List<Lap> findRecentCleanLaps(
+            @Param("sessionId") String sessionId,
+            @Param("from") Instant from,
+            @Param("to") Instant to
+    );
 
     Optional<Lap> findBySessionIdAndKartNumberAndLapNumber(String sessionId, String kartNumber, int lapNumber);
 

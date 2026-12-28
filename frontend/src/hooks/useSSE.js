@@ -20,6 +20,7 @@ export function useSSE(sessionId, handlers) {
       onPitCount: (data) => handlersRef.current.onPitCount?.(data),
       onTimingMessage: (data) => handlersRef.current.onTimingMessage?.(data),
       onOfficialRaceStart: (data) => handlersRef.current.onOfficialRaceStart?.(data),
+      onAdjustedStandingsUpdate: (data) => handlersRef.current.onAdjustedStandingsUpdate?.(data),
       onLaneUpdate: (data) => handlersRef.current.onLaneUpdate?.(data),
       onError:    (err)  => handlersRef.current.onError?.(err),
     })

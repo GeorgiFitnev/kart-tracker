@@ -51,7 +51,9 @@ public class ApexFrameParser {
             List<ParsedLap> laps,
             List<PitEvent> pitEvents,
             List<PitStopCount> pitStopCounts,
-            List<TimingComment> comments) {}
+            List<TimingComment> comments,
+            List<FieldStateService.ParticipantUpdate> fieldParticipants,
+            boolean fullFieldSnapshot) {}
 
     private static final int DEFAULT_KART_COL = 3;
     private static final int DEFAULT_LAPS_COL = -1;
@@ -145,7 +147,11 @@ public class ApexFrameParser {
         List<PitEvent> pit = new ArrayList<>();
         List<PitStopCount> pitCounts = new ArrayList<>();
         List<TimingComment> comments = new ArrayList<>();
-        if (message == null || message.isEmpty()) return new Result(laps, pit, pitCounts, comments);
+        List<FieldStateService.ParticipantUpdate> fieldParticipants = new ArrayList<>();
+        boolean fullFieldSnapshot = false;
+        if (message == null || message.isEmpty()) {
+            return new Result(laps, pit, pitCounts, comments, fieldParticipants, false);
+        }
 
         for (String line : message.split("\\r?\\n")) {
             if (line.isEmpty()) continue;
@@ -158,7 +164,8 @@ public class ApexFrameParser {
                 continue;
             }
             if (line.startsWith("grid|")) {
-                loadGrid(line, pit, pitCounts);
+                loadGrid(line, pit, pitCounts, fieldParticipants);
+                fullFieldSnapshot = true;
                 continue;
             }
             if (line.startsWith("com|")) {
@@ -176,16 +183,19 @@ public class ApexFrameParser {
                 classes.computeIfAbsent(row, k -> new HashMap<>()).put(col, m.group(3));
                 if (col == statusCol || col == trackCol) checkPit(row, pit);
                 if (col == pitCountCol) checkPitStopCount(row, pitCounts);
+                addFieldParticipant(row, fieldParticipants);
                 continue;
             }
 
             m = LAP_EVENT.matcher(line);
             if (m.matches()) {
-                ParsedLap lap = lapEvent(m.group(1), Long.parseLong(m.group(2)));
+                String row = m.group(1);
+                ParsedLap lap = lapEvent(row, Long.parseLong(m.group(2)));
                 if (lap != null) laps.add(lap);
+                addFieldParticipant(row, fieldParticipants);
             }
         }
-        return new Result(laps, pit, pitCounts, comments);
+        return new Result(laps, pit, pitCounts, comments, fieldParticipants, fullFieldSnapshot);
     }
 
     public synchronized void beginHistoricalReplay() {
@@ -238,7 +248,12 @@ public class ApexFrameParser {
 
     // ── internals ────────────────────────────────────────────────────────────
 
-    private void loadGrid(String line, List<PitEvent> pit, List<PitStopCount> pitCounts) {
+    private void loadGrid(
+            String line,
+            List<PitEvent> pit,
+            List<PitStopCount> pitCounts,
+            List<FieldStateService.ParticipantUpdate> fieldParticipants
+    ) {
         String[] parts = line.split("\\|", 3);   // grid | (empty) | <html>
         String html = parts.length > 2 ? parts[2] : "";
 
@@ -287,7 +302,30 @@ public class ApexFrameParser {
             inPit.put(row, now);
             String kart = cell(row, kartCol);
             if (kart != null && !kart.isBlank()) pit.add(new PitEvent(kart.trim(), now));
+            addFieldParticipant(row, fieldParticipants);
         }
+    }
+
+    private void addFieldParticipant(
+            String row,
+            List<FieldStateService.ParticipantUpdate> fieldParticipants
+    ) {
+        String kart = cell(row, kartCol);
+        if (kart == null || kart.isBlank()) return;
+        String categoryColor = cssClass(row, kartCol);
+        List<String> observedColors = classes.values().stream()
+                .map(columns -> columns.get(kartCol))
+                .filter(color -> color != null && !color.isBlank())
+                .toList();
+        String category = ApexCategoryClassifier.categoryFor(categoryColor, observedColors).orElse(null);
+        fieldParticipants.add(new FieldStateService.ParticipantUpdate(
+                kart.trim(),
+                cell(row, teamCol),
+                category,
+                categoryColor,
+                Math.max(lastLap.getOrDefault(row, 0), toInt(cell(row, lapsCol))),
+                parseNonNegativeInt(cell(row, pitCountCol)),
+                computeInPit(row)));
     }
 
     private void checkPit(String row, List<PitEvent> pit) {

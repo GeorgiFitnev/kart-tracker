@@ -151,6 +151,12 @@ The Live timing tab embeds the original public timing page URL saved on the sess
 remains mounted while hidden and is sandboxed; providers that block framing can be opened directly
 when an external-link fallback is added by the deployment.
 
+The Adjusted order tab shows only teams in the selected session's team category. It estimates standing
+after outstanding minimum pit-box time, using configured category stop requirements and either the
+track minimum, measured pit durations, or a manual pit-cost override. Reference lap can use recent
+field/category clean laps or a manual value. It is not a projected finishing order and does not apply
+five-lap penalties for missing stops; both could be considered as follow-up features.
+
 The Lane Performance view keeps pit-line configuration and long kart queues inside scrollable
 regions. The dashboard flex chain preserves a minimum height of zero so the lane panel can be
 scrolled instead of clipped.

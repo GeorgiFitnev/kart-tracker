@@ -10,6 +10,7 @@ import { PitBoxButton } from '../components/PitBoxButton'
 import { PitAnalysis } from '../components/PitAnalysis'
 import { LanePerformance } from '../components/LanePerformance'
 import { LapComparison } from '../components/LapComparison'
+import { AdjustedOrder } from '../components/AdjustedOrder'
 import { RaceSetup } from '../components/RaceSetup'
 import { TimingMessages } from '../components/TimingMessages'
 import { StrategyPlanner } from './StrategyPlanner'
@@ -76,6 +77,9 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
     assignLane, laneNames, saveLaneNames, addLaneKart, removeLaneKart, setLapPitFlag,
     lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
     raceSetup, saveRaceSetup, timingMessages, dismissTimingMessage,
+    adjustedStandings, adjustedStandingsLoading, adjustedStandingsSaving,
+    adjustedStandingsError,
+    saveAdjustedStandingsSettings,
   } = useRaceData()
 
   const [tab, setTab] = useState('live')
@@ -197,6 +201,7 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
         avgLapMs={avgLapMs}
         bestLapMs={bestLapMs}
         timingMessages={timingMessages}
+        adjustedStandings={adjustedStandings}
       />
       <TimingMessages
         messages={timingMessages}
@@ -245,6 +250,12 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
               onClick={() => setTab('strategy')}
             >
               Strategy & Weather
+            </button>
+            <button
+              className={`${styles.tab} ${tab === 'adjusted' ? styles.activeTab : ''}`}
+              onClick={() => setTab('adjusted')}
+            >
+              Adjusted order
             </button>
             <button
               className={`${styles.tab} ${tab === 'timing' ? styles.activeTab : ''}`}
@@ -307,6 +318,16 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
                 openPitStop={openPitStop}
                 averageLapMs={avgLapMs}
                 raceLaps={laps}
+              />
+            )}
+            {tab === 'adjusted' && (
+              <AdjustedOrder
+                data={adjustedStandings}
+                loading={adjustedStandingsLoading}
+                saving={adjustedStandingsSaving}
+                error={adjustedStandingsError}
+                ourKartNumber={session.kartNumber}
+                onSaveSettings={saveAdjustedStandingsSettings}
               />
             )}
             {session?.originalPageUrl && (

@@ -36,6 +36,15 @@
   font-family: var(--font-mono);
 }
 
+.adjustedBadge {
+  color: var(--green);
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
 .stat {
   display: flex;
   flex-direction: column;

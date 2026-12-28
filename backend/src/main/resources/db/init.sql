@@ -161,3 +161,14 @@ CREATE TABLE IF NOT EXISTS race_setups (
     CONSTRAINT fk_race_setup_session FOREIGN KEY (session_id)
         REFERENCES race_sessions(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS adjusted_standings_settings (
+    session_id VARCHAR(255) NOT NULL,
+    pit_cost_mode VARCHAR(20) NOT NULL DEFAULT 'minimum',
+    pit_cost_override_seconds INT,
+    reference_lap_mode VARCHAR(20) NOT NULL DEFAULT 'field',
+    manual_reference_lap_ms BIGINT,
+    PRIMARY KEY (session_id),
+    CONSTRAINT fk_adjusted_standings_settings_session FOREIGN KEY (session_id)
+        REFERENCES race_sessions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
