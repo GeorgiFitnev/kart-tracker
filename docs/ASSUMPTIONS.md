@@ -11,3 +11,4 @@
 - Lane dropdown and queue clipping is addressed with the dashboard flex chain, internal queue scrolling, and the existing mobile tab layout; fixed dropdown portals are left unnecessary because lane assignment controls are inline.
 - Lane auto-assignment samples a configured lane and retries only if no available kart exists. Reset is session-scoped and starts from the current lane-name settings; performance history remains archived outside the active queue.
 - Strategy plans store no kart pace or kart roster. Saved v1 plans are migrated to v2 by dropping kart fields and preserving only supported stint and setup fields.
+- The greedy strategy prioritizes long early stints and leaves any unavoidable short stints at the race end. Closed-pit repairs and infeasible-tail explanations are best-effort and may require manual race-control confirmation.

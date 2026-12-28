@@ -326,6 +326,27 @@ export function getScheduleRows(stints, pitMinutes, startOffsetMinutes = 0) {
   })
 }
 
+export function buildStrategyRows(plan, raceState = null) {
+  const completed = (raceState?.completedStints ?? []).map((stint, index) => ({
+    id: `completed-${index + 1}`,
+    status: 'completed',
+    startMinutes: stint.startRaceMinutes,
+    endMinutes: stint.endRaceMinutes,
+    driverName: stint.driver,
+    durationMinutes: Math.max(0, stint.endRaceMinutes - stint.startRaceMinutes),
+    actualLaps: stint.actualLaps,
+    averageLapSeconds: stint.averageLapSeconds,
+  }))
+  const pitMinutes = (TRACKS.find(track => track.id === plan.trackId)?.minPitSeconds ?? 0) / 60
+  const startOffset = raceState?.elapsedRaceMinutes
+    ?? normalizeRaceProgress(plan.raceProgress, Number(plan.durationHours) * 60, pitMinutes).startOffsetMinutes
+  const future = getScheduleRows(plan.stints, pitMinutes, startOffset).map((stint, index) => ({
+    ...stint,
+    status: index === 0 ? 'current' : 'planned',
+  }))
+  return [...completed, ...future]
+}
+
 export function generateStrategy(plan) {
   const durationHours = Number(plan.durationHours)
   const rules = RACE_RULES[durationHours]
@@ -355,8 +376,12 @@ export function generateStrategy(plan) {
 
   const officialMinimum = rules.officialMinStint
   const technicalFloor = Number(plan.shortestStintMinutes)
+  const lapTechnicalFloor = Number(plan.averageLapMs) > 0
+    ? 2 * Number(plan.averageLapMs) / 60_000
+    : 0
   const planningMinimum = Math.max(
     officialMinimum,
+    lapTechnicalFloor,
     Number.isFinite(technicalFloor) && technicalFloor > 0
       ? technicalFloor
       : Number(plan.minPlannedStint) > 0 ? Number(plan.minPlannedStint) : 1
@@ -448,6 +473,7 @@ export function applyRainAwareStrategy(plan, forecast, raceLocation = null) {
   const rules = RACE_RULES[Number(plan.durationHours)]
   const minimum = Math.max(
     rules.officialMinStint,
+    Number(plan.averageLapMs) > 0 ? 2 * Number(plan.averageLapMs) / 60_000 : 0,
     Number(plan.shortestStintMinutes) > 0
       ? Number(plan.shortestStintMinutes)
       : Number(plan.minPlannedStint) > 0 ? Number(plan.minPlannedStint) : 1

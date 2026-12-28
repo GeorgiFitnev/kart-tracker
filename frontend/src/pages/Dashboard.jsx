@@ -225,6 +225,7 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
                 racePitStops={pitStops}
                 openPitStop={openPitStop}
                 averageLapMs={avgLapMs}
+                raceLaps={laps}
               />
             )}
             {session?.originalPageUrl && (

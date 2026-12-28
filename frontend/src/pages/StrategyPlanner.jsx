@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import styles from './StrategyPlanner.module.css'
 import {
   applyRainAwareStrategy,
+  buildRaceState,
   buildRaceProgress,
   RACE_RULES,
   TRACKS,
@@ -112,6 +113,7 @@ export function StrategyPlanner({
   racePitStops = [],
   openPitStop = null,
   averageLapMs = null,
+  raceLaps = [],
 }) {
   const [loaded] = useState(() =>
     loadSavedPlan(raceLocation?.timeZone ?? TRACKS[0].timeZone, raceSetup))
@@ -253,6 +255,7 @@ export function StrategyPlanner({
       })
       const generationPlan = {
         ...plan,
+        averageLapMs,
         raceProgress: raceProgress ?? plan.raceProgress,
       }
       const generatedStints = generateStrategy(generationPlan)

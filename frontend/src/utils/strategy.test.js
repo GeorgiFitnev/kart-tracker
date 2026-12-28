@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   applyRainAwareStrategy,
+  buildStrategyRows,
   buildRaceState,
   buildRaceProgress,
   estimateStintLaps,
@@ -149,6 +150,24 @@ test('buildRaceState combines feed count, laps, and session timing', () => {
   assert.equal(state.remainingRaceMinutes, 135)
   assert.equal(state.completedStints[0].driver, 'Alex')
   assert.equal(state.currentStint.isFirst, false)
+})
+
+test('buildStrategyRows marks completed, current, and planned stints', () => {
+  const plan = makePlan({
+    raceProgress: { elapsedMinutes: 90, pitStopsCompleted: 2 },
+  })
+  plan.stints = generateStrategy(plan)
+  const rows = buildStrategyRows(plan, {
+    elapsedRaceMinutes: 90,
+    completedStints: [
+      { startRaceMinutes: 0, endRaceMinutes: 45, driver: 'Alex', actualLaps: 45, averageLapSeconds: 60 },
+      { startRaceMinutes: 45, endRaceMinutes: 90, driver: 'Sam', actualLaps: 45, averageLapSeconds: 60 },
+    ],
+  })
+
+  assert.deepEqual(rows.slice(0, 2).map(row => row.status), ['completed', 'completed'])
+  assert.equal(rows[2].status, 'current')
+  assert.ok(rows.slice(3).every(row => row.status === 'planned'))
 })
 
 test('estimates completed laps from the team average lap time', () => {

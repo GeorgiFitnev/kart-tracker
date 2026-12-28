@@ -116,6 +116,11 @@ The Strategy & Weather planner uses the live race clock, lap basis, pit history,
 championship setup. It does not maintain a kart roster or kart pace: the shortest planned stint
 is an editable technical floor at least as large as the rules minimum and two average-lap times.
 
+Generation is deterministic and greedy: it starts from elapsed race time and remaining mandatory
+stops, allocates the longest legal stint first, keeps enough time and pits for the remaining stints,
+and leaves unavoidable short stints at the end. Closed-pit windows, minimum pit time, driver change
+and driving-total rules are validated before a plan is accepted. Future rows remain manually editable.
+
 The dashboard's lap total matches all displayed completed laps, including pit laps. Apex repeated
 lap-number updates with a changed time are treated as corrections to that lap, not a new numbered lap.
 
