@@ -23,7 +23,8 @@ import {
   parseVenueLocalDateTime,
 } from '../utils/weather'
 
-const STORAGE_KEY = 'karttracker.pit-strategy.v1'
+const STORAGE_KEY = 'karttracker.pit-strategy.v2'
+const LEGACY_STORAGE_KEY = 'karttracker.pit-strategy.v1'
 
 function createDefaultPlan(timeZone = TRACKS[0].timeZone, raceSetup = null) {
   return {
@@ -32,9 +33,9 @@ function createDefaultPlan(timeZone = TRACKS[0].timeZone, raceSetup = null) {
     trackId: raceSetup?.trackId ?? 'haskovo',
     raceStartLocal: getDefaultRaceStart(timeZone),
     minPlannedStint: 10,
+    shortestStintMinutes: 10,
     directionRestartMinutes: 180,
     drivers: [],
-    karts: [],
     stints: [],
     generatedSettings: null,
   }
@@ -44,22 +45,33 @@ function isPlan(value) {
   return value && typeof value === 'object'
     && Array.isArray(value.drivers)
     && value.drivers.every(driver => driver && typeof driver.id === 'string' && typeof driver.name === 'string')
-    && Array.isArray(value.karts)
-    && value.karts.every(kart => kart && typeof kart.id === 'string' && typeof kart.name === 'string')
     && Array.isArray(value.stints)
     && value.stints.every(stint => stint && typeof stint.id === 'string')
 }
 
 function loadSavedPlan(timeZone, raceSetup = null) {
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY)
+    const saved = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY)
     if (!saved) return { plan: createDefaultPlan(timeZone, raceSetup), warning: '' }
     const parsed = JSON.parse(saved)
-    if (!isPlan(parsed)) {
+    if (!isPlan({ ...parsed, karts: undefined, drivers: parsed.drivers })) {
       return { plan: createDefaultPlan(timeZone, raceSetup), warning: 'Saved strategy data was invalid; a new plan was loaded.' }
     }
+    const migrated = { ...parsed }
+    delete migrated.karts
+    migrated.shortestStintMinutes = Number(parsed.shortestStintMinutes)
+      || Number(parsed.minPlannedStint)
+      || 10
+    migrated.stints = (parsed.stints ?? []).map(stint => {
+      const next = { ...stint }
+      delete next.kartId
+      delete next.kartForStint
+      delete next.kartRank
+      return next
+    })
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated))
     return {
-      plan: { ...createDefaultPlan(timeZone, raceSetup), ...parsed },
+      plan: { ...createDefaultPlan(timeZone, raceSetup), ...migrated },
       warning: '',
     }
   } catch (error) {
@@ -83,13 +95,9 @@ function settingsFor(plan) {
     category: plan.category,
     trackId: plan.trackId,
     raceStartLocal: plan.raceStartLocal,
-    minPlannedStint: Number(plan.minPlannedStint),
+    shortestStintMinutes: Number(plan.shortestStintMinutes),
     directionRestartMinutes: Number(plan.directionRestartMinutes),
     drivers: plan.drivers.map(driver => ({ id: driver.id, name: driver.name })),
-    karts: plan.karts.map(kart => ({
-      id: kart.id,
-      name: kart.name,
-    })),
   }
 }
 
@@ -233,28 +241,6 @@ export function StrategyPlanner({
     })
   }
 
-  function updateKart(id, key, value) {
-    setPlan(current => ({
-      ...current,
-      karts: current.karts.map(kart => kart.id === id ? { ...kart, [key]: value } : kart),
-    }))
-  }
-
-  function removeKart(id) {
-    setPlan(current => {
-      const karts = current.karts.filter(kart => kart.id !== id)
-      const fallbackId = karts.find(kart => kart.id !== id)?.id ?? ''
-      return {
-        ...current,
-        karts,
-        stints: current.stints.map(stint => stint.kartId === id ? { ...stint, kartId: fallbackId } : stint),
-        raceProgress: current.raceProgress?.currentKartId === id
-          ? { ...current.raceProgress, currentKartId: fallbackId || null }
-          : current.raceProgress,
-      }
-    })
-  }
-
   function createStrategy() {
     try {
       const raceProgress = buildRaceProgress({
@@ -280,7 +266,6 @@ export function StrategyPlanner({
           ? {
               ...raceProgress,
               currentDriverId: openPitStop ? null : weatherResult.stints[0]?.driverId ?? null,
-              currentKartId: openPitStop ? null : weatherResult.stints[0]?.kartId ?? null,
             }
           : current.raceProgress,
         generatedSettings: settingsFor(current),
@@ -333,7 +318,6 @@ export function StrategyPlanner({
   }
 
   function addStint() {
-    const nextKart = plan.karts.find(kart => kart.id !== plan.stints.at(-1)?.kartId) ?? plan.karts[0]
     const nextDriver = plan.drivers.find(driver => driver.id !== plan.stints.at(-1)?.driverId) ?? plan.drivers[0]
     setPlan(current => ({
       ...current,
@@ -342,8 +326,7 @@ export function StrategyPlanner({
         {
           id: createId('manual'),
           driverId: nextDriver?.id ?? '',
-          kartId: nextKart?.id ?? '',
-          durationMinutes: Math.max(rules.officialMinStint, Number(plan.minPlannedStint) || 1),
+          durationMinutes: Math.max(rules.officialMinStint, Number(plan.shortestStintMinutes) || 1),
         },
       ],
     }))
@@ -443,14 +426,14 @@ export function StrategyPlanner({
             </select>
           </label>
           <label className={styles.field}>
-            <span>Slow-kart stint floor <small>team target, minutes</small></span>
+            <span>Shortest stint to plan <small>advanced / minutes</small></span>
             <input
               type="number"
               min={Math.max(1, rules.officialMinStint)}
               max={rules.maxStint}
               step="1"
-              value={plan.minPlannedStint}
-              onChange={event => updatePlan('minPlannedStint', event.target.value)}
+              value={plan.shortestStintMinutes}
+              onChange={event => updatePlan('shortestStintMinutes', event.target.value)}
             />
           </label>
           <label className={styles.field}>
@@ -595,42 +578,6 @@ export function StrategyPlanner({
           </p>
         </section>
 
-        <section className={styles.rosterCard} aria-labelledby="karts-heading">
-          <div className={styles.cardHeading}>
-            <div>
-              <div className={styles.sectionKicker}>03 / KARTS</div>
-              <h2 id="karts-heading">Karts <span>change at each stop</span></h2>
-            </div>
-            <button
-              className={styles.smallButton}
-              type="button"
-              onClick={() => updatePlan('karts', [...plan.karts, { id: createId('kart'), name: '' }])}
-            >
-              + Add kart
-            </button>
-          </div>
-          {plan.karts.length === 0 ? (
-            <div className={styles.emptyRoster}>Add at least two karts for the planned kart changes.</div>
-          ) : (
-            <div className={styles.rosterList}>
-              {plan.karts.map((kart, index) => {
-                return (
-                  <div className={styles.rosterRow} key={kart.id}>
-                    <span className={styles.rosterIndex}>{String(index + 1).padStart(2, '0')}</span>
-                    <input
-                      aria-label={`Kart ${index + 1} label`}
-                      value={kart.name}
-                      placeholder={`Kart ${index + 1}`}
-                      onChange={event => updateKart(kart.id, 'name', event.target.value)}
-                    />
-                    <button className={styles.removeButton} type="button" aria-label={`Remove kart ${index + 1}`} onClick={() => removeKart(kart.id)}>×</button>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-          <p className={styles.helperText}>Kart pace is not needed to create a rules-aware race schedule.</p>
-        </section>
       </div>
 
       <section className={styles.strategyCard} aria-labelledby="strategy-heading">
@@ -689,7 +636,7 @@ export function StrategyPlanner({
           <div className={styles.emptyPlan}>
             <span className={styles.emptyMark}>↗</span>
             <strong>Build your race plan</strong>
-            <span>Add the driver and kart rosters, then generate a rules-aware starting schedule.</span>
+            <span>Add the driver roster, then generate a rules-aware starting schedule.</span>
           </div>
         ) : (
           <div className={styles.tableScroll}>
@@ -697,7 +644,6 @@ export function StrategyPlanner({
               <thead>
                 <tr>
                   <th>Stint</th>
-                  <th>Kart</th>
                   <th>Driver</th>
                   <th>Start</th>
                   <th>End</th>
@@ -712,18 +658,6 @@ export function StrategyPlanner({
                 {validation.rows.map((row, index) => (
                   <tr key={row.id}>
                     <td className={styles.stintNumber}>{String(index + 1).padStart(2, '0')}</td>
-                    <td>
-                      <select
-                        aria-label={`Kart for stint ${index + 1}`}
-                        value={row.kartId}
-                        onChange={event => updateStint(row.id, 'kartId', event.target.value)}
-                      >
-                        <option value="">Select kart</option>
-                        {plan.karts.map(kart => (
-                          <option key={kart.id} value={kart.id}>{kart.name || 'Unnamed kart'}</option>
-                        ))}
-                      </select>
-                    </td>
                     <td>
                       <select
                         aria-label={`Driver for stint ${index + 1}`}

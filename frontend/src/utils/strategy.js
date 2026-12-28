@@ -119,6 +119,94 @@ export function estimateStintLaps(durationMinutes, averageLapMs) {
   return Math.floor(Number(durationMinutes) * 60_000 / Number(averageLapMs))
 }
 
+export function buildRaceState({
+  session,
+  setup,
+  pitStops = [],
+  laps = [],
+  raceClock = null,
+  now = Date.now(),
+}) {
+  const startedAt = session?.startedAt == null ? null : new Date(session.startedAt).getTime()
+  const durationMinutes = Number(setup?.durationHours) * 60
+  const officialElapsed = raceClock?.elapsedMinutes != null
+    ? Number(raceClock.elapsedMinutes)
+    : Number.isFinite(startedAt) ? Math.max(0, (now - startedAt) / 60_000) : 0
+  const elapsedMinutes = Number.isFinite(durationMinutes) && durationMinutes > 0
+    ? Math.min(durationMinutes, Math.max(0, officialElapsed))
+    : Math.max(0, officialElapsed)
+
+  const ownStops = pitStops.filter(stop => stop.kartNumber == null
+    || String(stop.kartNumber) === String(session?.kartNumber))
+  const recordedStops = ownStops.filter(stop => stop.entryTime != null).length
+  const stopsDone = Math.max(
+    recordedStops,
+    Math.max(0, Math.floor(Number(session?.reportedPitStopCount) || 0))
+  )
+
+  const clean = laps
+    .filter(lap => lap.kartNumber == null || String(lap.kartNumber) === String(session?.kartNumber))
+    .filter(lap => !lap.pitLap)
+    .sort((a, b) => Number(a.lapNumber) - Number(b.lapNumber))
+  const recentClean = clean.slice(-15).filter(lap => lap.lapTimeMs > 0)
+  const mean = values => values.length
+    ? values.reduce((sum, value) => sum + value, 0) / values.length
+    : null
+  const avgLapSeconds = recentClean.length >= 5
+    ? mean(recentClean.map(lap => lap.lapTimeMs)) / 1000
+    : clean.length > 0
+      ? mean(clean.map(lap => lap.lapTimeMs)) / 1000
+      : null
+
+  const orderedStops = ownStops
+    .filter(stop => stop.entryTime != null)
+    .sort((a, b) => new Date(a.entryTime).getTime() - new Date(b.entryTime).getTime())
+  const completedStints = orderedStops.map((stop, index) => {
+    const start = index === 0
+      ? (Number.isFinite(startedAt) ? startedAt : now)
+      : new Date(orderedStops[index - 1].exitTime ?? orderedStops[index - 1].entryTime).getTime()
+    const end = new Date(stop.entryTime).getTime()
+    const stintLaps = laps.filter(lap =>
+      lap.lapNumber != null
+      && lap.timestamp != null
+      && new Date(lap.timestamp).getTime() >= start
+      && new Date(lap.timestamp).getTime() <= end
+    )
+    return {
+      startRaceMinutes: Math.max(0, (start - (Number.isFinite(startedAt) ? startedAt : now)) / 60_000),
+      endRaceMinutes: Math.max(0, (end - (Number.isFinite(startedAt) ? startedAt : now)) / 60_000),
+      driver: stop.driverName ?? stop.driver ?? 'unknown',
+      actualLaps: stintLaps.length,
+      averageLapSeconds: mean(stintLaps.map(lap => lap.lapTimeMs).filter(value => value > 0)) / 1000,
+    }
+  })
+
+  const lastStop = orderedStops.at(-1)
+  const openStop = pitStops.find(stop => stop.exitTime == null)
+  const lastOutTime = [...orderedStops].reverse().find(stop => stop.exitTime != null)?.exitTime
+  const currentStart = openStop?.entryTime ?? lastOutTime ?? (Number.isFinite(startedAt) ? new Date(startedAt).toISOString() : null)
+  const currentStartMs = currentStart == null ? now : new Date(currentStart).getTime()
+  const currentStint = {
+    start: currentStart,
+    elapsedMinutes: Math.max(0, (now - (Number.isFinite(currentStartMs) ? currentStartMs : now)) / 60_000),
+    driver: lastStop?.driverName ?? lastStop?.driver ?? 'unknown',
+    isFirst: orderedStops.length === 0,
+  }
+
+  return {
+    stopsDone,
+    completedStints,
+    currentStint,
+    elapsedRaceMinutes: elapsedMinutes,
+    remainingRaceMinutes: Math.max(0, (durationMinutes || 0) - elapsedMinutes),
+    elapsedRaceSource: raceClock?.elapsedMinutes != null
+      ? (raceClock.source ?? 'feed')
+      : Number.isFinite(startedAt) ? 'session start' : 'unknown',
+    avgLapSeconds: avgLapSeconds ?? null,
+    driverTotals: {},
+  }
+}
+
 export function buildRaceProgress({
   session,
   pitStops,
@@ -244,7 +332,6 @@ export function generateStrategy(plan) {
   const category = plan.category
   const track = TRACKS.find(item => item.id === plan.trackId)
   const drivers = plan.drivers.filter(driver => driver.name.trim())
-  const karts = plan.karts.filter(kart => kart.name.trim())
 
   if (!rules) throw new Error('Choose a supported race duration.')
   if (!rules.requiredChanges[category]) throw new Error('Choose a valid championship category.')
@@ -252,8 +339,6 @@ export function generateStrategy(plan) {
   if (drivers.length < rules.minDrivers || drivers.length > rules.maxDrivers) {
     throw new Error(`This race requires ${rules.minDrivers}–${rules.maxDrivers} drivers.`)
   }
-  if (karts.length < 2) throw new Error('Add at least two karts.')
-
   const pitMinutes = track.minPitSeconds / 60
   const raceMinutes = durationHours * 60
   const maxStint = rules.maxStint
@@ -269,15 +354,17 @@ export function generateStrategy(plan) {
   const requiredStintCount = Math.max(0, rules.requiredChanges[category] - progress.pitStopsCompleted) + 1
 
   const officialMinimum = rules.officialMinStint
+  const technicalFloor = Number(plan.shortestStintMinutes)
   const planningMinimum = Math.max(
     officialMinimum,
-    Number(plan.minPlannedStint) > 0 ? Number(plan.minPlannedStint) : 1
+    Number.isFinite(technicalFloor) && technicalFloor > 0
+      ? technicalFloor
+      : Number(plan.minPlannedStint) > 0 ? Number(plan.minPlannedStint) : 1
   )
   if (planningMinimum > maxStint) {
     throw new Error(`The planning floor must not exceed the ${maxStint}-minute stint limit.`)
   }
 
-  const rankedKarts = [...karts]
   const driverLimits = getDriverTimeLimits(durationHours, drivers.length)
   const driverMinimumById = new Map()
   const driverMaximumById = new Map()
@@ -291,19 +378,11 @@ export function generateStrategy(plan) {
   }
   const minimumStintCount = Math.max(requiredStintCount, stintCountNeededForMaxTime)
   const maximumStintCount = Math.floor((remainingMinutes + pitMinutes) / (planningMinimum + pitMinutes))
-  const firstKartIndex = progress.currentKartId
-    ? rankedKarts.findIndex(kart => kart.id === progress.currentKartId)
-    : rankedKarts.findIndex(kart => kart.id !== progress.lastKartId)
-  const kartOffset = firstKartIndex < 0 ? 0 : firstKartIndex
   for (let stintCount = minimumStintCount; stintCount <= maximumStintCount; stintCount += 1) {
     const pitStops = stintCount - 1
     const totalTrackMinutes = remainingMinutes - pitStops * pitMinutes
     if (totalTrackMinutes < stintCount * planningMinimum) break
 
-    const kartForStint = Array.from(
-      { length: stintCount },
-      (_, index) => rankedKarts[(kartOffset + index) % rankedKarts.length]
-    )
     const baseDurations = Array(stintCount).fill(planningMinimum)
     const baseAssignment = assignDrivers({
       durations: baseDurations,
@@ -321,7 +400,6 @@ export function generateStrategy(plan) {
       planningMinimum,
       maxStint,
       firstStintMax,
-      kartForStint,
       driverIds: baseAssignment.driverIds,
       driverMinimumById,
       driverMaximumById,
@@ -352,7 +430,6 @@ export function generateStrategy(plan) {
     return durations.map((durationMinutes, index) => ({
       id: `generated-${index + 1}`,
       driverId: assigned.driverIds[index],
-      kartId: kartForStint[index].id,
       durationMinutes: Number(durationMinutes.toFixed(2)),
     }))
   }
@@ -371,7 +448,9 @@ export function applyRainAwareStrategy(plan, forecast, raceLocation = null) {
   const rules = RACE_RULES[Number(plan.durationHours)]
   const minimum = Math.max(
     rules.officialMinStint,
-    Number(plan.minPlannedStint) > 0 ? Number(plan.minPlannedStint) : 1
+    Number(plan.shortestStintMinutes) > 0
+      ? Number(plan.shortestStintMinutes)
+      : Number(plan.minPlannedStint) > 0 ? Number(plan.minPlannedStint) : 1
   )
   const progress = normalizeRaceProgress(plan.raceProgress, Number(plan.durationHours) * 60, track.minPitSeconds / 60)
   const firstStintMax = progress.elapsedMinutes === 0 && progress.pitStopsCompleted === 0
@@ -473,7 +552,6 @@ function allocateStintDurations({
   planningMinimum,
   maxStint,
   firstStintMax,
-  kartForStint,
   driverIds,
   driverMinimumById,
   driverMaximumById,
@@ -481,11 +559,6 @@ function allocateStintDurations({
   const durations = Array(stintCount).fill(planningMinimum)
   let remaining = totalTrackMinutes - stintCount * planningMinimum
   if (remaining < -1e-7) return null
-
-  const kartRank = new Map()
-  kartForStint.forEach(kart => {
-    if (!kartRank.has(kart.id)) kartRank.set(kart.id, kartRank.size)
-  })
   const driverTotals = new Map()
   for (let index = 0; index < driverIds.length; index += 1) {
     const driverId = driverIds[index]
@@ -510,8 +583,7 @@ function allocateStintDurations({
           && (driversNeedingMinimum.size === 0 || driversNeedingMinimum.has(driverIds[index]))
       })
       .sort((a, b) => {
-        const kartOrder = kartRank.get(kartForStint[a].id) - kartRank.get(kartForStint[b].id)
-        return kartOrder || driverTotals.get(driverIds[a]) - driverTotals.get(driverIds[b]) || a - b
+        return driverTotals.get(driverIds[a]) - driverTotals.get(driverIds[b]) || a - b
       })
 
     const index = candidates[0]
@@ -709,9 +781,7 @@ export function validateStrategy(plan) {
     ? getFirstStintLimit(durationHours, category)
     : rules.maxStint
   const drivers = plan.drivers.filter(driver => driver.name.trim())
-  const karts = plan.karts.filter(kart => kart.name.trim())
   const driverById = new Map(drivers.map(driver => [driver.id, driver]))
-  const kartById = new Map(karts.map(kart => [kart.id, kart]))
   const rows = getScheduleRows(plan.stints, pitMinutes, progress.startOffsetMinutes)
   const driverTotals = new Map(drivers.map(driver => [
     driver.id,
@@ -724,7 +794,6 @@ export function validateStrategy(plan) {
   if (drivers.length < rules.minDrivers || drivers.length > rules.maxDrivers) {
     errors.push(`Enter ${rules.minDrivers}–${rules.maxDrivers} named drivers for this race.`)
   }
-  if (karts.length < 2) errors.push('Enter at least two karts; a kart change is required at every stop.')
   if (plan.stints.length === 0) errors.push('Generate a strategy or add a stint to begin.')
 
   const requiredStops = rules.requiredChanges[category] ?? 0
@@ -735,7 +804,6 @@ export function validateStrategy(plan) {
 
   let priorDriverId = progress.recentDriverIds[0] ?? null
   let consecutiveDriverStints = progress.consecutiveDriverStints
-  let priorKartId = progress.lastKartId
   for (const row of rows) {
     const stint = plan.stints[row.index]
     const duration = Number(stint.durationMinutes)
@@ -750,7 +818,9 @@ export function validateStrategy(plan) {
     }
     if (duration < rules.officialMinStint) {
       errors.push(`Stint ${row.index + 1} is below the official ${rules.officialMinStint}-minute minimum.`)
-    } else if (duration < Number(plan.minPlannedStint)) {
+    } else if (duration < (Number(plan.shortestStintMinutes) > 0
+      ? Number(plan.shortestStintMinutes)
+      : Number(plan.minPlannedStint))) {
       warnings.push(`Stint ${row.index + 1} is below your planning floor (not a championship minimum).`)
     }
 
@@ -767,13 +837,6 @@ export function validateStrategy(plan) {
       }
       priorDriverId = driver.id
     }
-
-    if (!kartById.has(stint.kartId)) {
-      errors.push(`Choose a valid kart for stint ${row.index + 1}.`)
-    } else if (stint.kartId === priorKartId) {
-      errors.push(`Change kart at the stop before stint ${row.index + 1}.`)
-    }
-    priorKartId = stint.kartId
   }
 
   const scheduledMinutes = rows.length > 0

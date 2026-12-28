@@ -10,3 +10,4 @@
 - Live timing embedding stores the submitted page URL rather than the resolved WebSocket URL. Frame refusal is provider-controlled and the UI does not proxy or scrape timing pages.
 - Lane dropdown and queue clipping is addressed with the dashboard flex chain, internal queue scrolling, and the existing mobile tab layout; fixed dropdown portals are left unnecessary because lane assignment controls are inline.
 - Lane auto-assignment samples a configured lane and retries only if no available kart exists. Reset is session-scoped and starts from the current lane-name settings; performance history remains archived outside the active queue.
+- Strategy plans store no kart pace or kart roster. Saved v1 plans are migrated to v2 by dropping kart fields and preserving only supported stint and setup fields.

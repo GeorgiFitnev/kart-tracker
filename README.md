@@ -112,6 +112,10 @@ Pit laps are reconciled from provider Pits sections where available. Manual lap 
 authoritative; the legacy short/slow-lap heuristic is disabled by default and is only a fallback
 for providers that return no pit data.
 
+The Strategy & Weather planner uses the live race clock, lap basis, pit history, drivers, and
+championship setup. It does not maintain a kart roster or kart pace: the shortest planned stint
+is an editable technical floor at least as large as the rules minimum and two average-lap times.
+
 The dashboard's lap total matches all displayed completed laps, including pit laps. Apex repeated
 lap-number updates with a changed time are treated as corrections to that lap, not a new numbered lap.
 
