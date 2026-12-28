@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import styles from './StrategyPlanner.module.css'
 import {
   applyRainAwareStrategy,
+  buildRaceProgress,
   RACE_RULES,
   TRACKS,
+  estimateStintLaps,
   formatClock,
   generateStrategy,
   getDriverTimeLimits,
@@ -11,6 +13,7 @@ import {
   validateStrategy,
 } from '../utils/strategy'
 import {
+  formatVenueDateTimeLocal,
   formatVenueTime,
   getDefaultRaceStart,
   getRaceForecastHours,
@@ -86,7 +89,6 @@ function settingsFor(plan) {
     karts: plan.karts.map(kart => ({
       id: kart.id,
       name: kart.name,
-      lapSeconds: Number(kart.lapSeconds),
     })),
   }
 }
@@ -95,7 +97,14 @@ function sameSettings(a, b) {
   return a && b && JSON.stringify(a) === JSON.stringify(b)
 }
 
-export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
+export function StrategyPlanner({
+  raceLocation = null,
+  raceSetup = null,
+  raceSession = null,
+  racePitStops = [],
+  openPitStop = null,
+  averageLapMs = null,
+}) {
   const [loaded] = useState(() =>
     loadSavedPlan(raceLocation?.timeZone ?? TRACKS[0].timeZone, raceSetup))
   const [plan, setPlan] = useState(loaded.plan)
@@ -105,6 +114,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
   const [weatherMessage, setWeatherMessage] = useState('')
   const [weatherReload, setWeatherReload] = useState(0)
   const [weatherState, setWeatherState] = useState({ status: 'loading', forecast: null, error: '', trackId: '' })
+  const lastAutoPitStopId = useRef(null)
   const durationHours = Number(plan.durationHours)
   const rules = RACE_RULES[durationHours] ?? RACE_RULES[6]
   const track = TRACKS.find(item => item.id === plan.trackId) ?? TRACKS[0]
@@ -119,6 +129,9 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
   const forecastLocationKey = `${forecastLocation.latitude},${forecastLocation.longitude},${forecastLocation.timeZone}`
   const forecastReady = weatherState.status === 'loaded' && weatherState.trackId === forecastLocationKey
   const activeForecast = forecastReady ? weatherState.forecast : null
+  const sessionStartedAt = raceSession?.startedAt
+    ? new Date(raceSession.startedAt).getTime()
+    : null
   const raceStartTimestamp = parseVenueLocalDateTime(plan.raceStartLocal, forecastLocation.timeZone)
   const raceForecastHours = getRaceForecastHours(activeForecast, raceStartTimestamp, durationHours)
 
@@ -130,6 +143,22 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
       trackId: raceSetup.trackId ?? current.trackId,
     }))
   }, [raceSetup?.durationHours, raceSetup?.trackId])
+
+  useEffect(() => {
+    if (!Number.isFinite(sessionStartedAt) || !raceSession?.id) return
+    const raceStartLocal = formatVenueDateTimeLocal(sessionStartedAt, forecastLocation.timeZone)
+    setPlan(current => {
+      const progressBelongsToSession = current.raceProgress?.sessionId === raceSession.id
+      if (current.raceStartLocal === raceStartLocal && (!current.raceProgress || progressBelongsToSession)) {
+        return current
+      }
+      return {
+        ...current,
+        raceStartLocal,
+        raceProgress: progressBelongsToSession ? current.raceProgress : null,
+      }
+    })
+  }, [forecastLocation.timeZone, raceSession?.id, sessionStartedAt])
 
   useEffect(() => {
     try {
@@ -174,9 +203,6 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
   const firstStintLimit = getFirstStintLimit(durationHours, plan.category)
   const driverLimits = getDriverTimeLimits(durationHours, plan.drivers.filter(driver => driver.name.trim()).length)
   const validation = validateStrategy(plan)
-  const rankedKarts = [...plan.karts]
-    .filter(kart => kart.name.trim() && Number(kart.lapSeconds) > 0)
-    .sort((a, b) => Number(a.lapSeconds) - Number(b.lapSeconds))
   const generatedSettings = settingsFor(plan)
   const planNeedsRefresh = plan.stints.length > 0
     && !sameSettings(plan.generatedSettings, generatedSettings)
@@ -200,6 +226,9 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
         ...current,
         drivers,
         stints: current.stints.map(stint => stint.driverId === id ? { ...stint, driverId: fallbackId } : stint),
+        raceProgress: current.raceProgress?.currentDriverId === id
+          ? { ...current.raceProgress, currentDriverId: fallbackId || null }
+          : current.raceProgress,
       }
     })
   }
@@ -219,27 +248,69 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
         ...current,
         karts,
         stints: current.stints.map(stint => stint.kartId === id ? { ...stint, kartId: fallbackId } : stint),
+        raceProgress: current.raceProgress?.currentKartId === id
+          ? { ...current.raceProgress, currentKartId: fallbackId || null }
+          : current.raceProgress,
       }
     })
   }
 
   function createStrategy() {
     try {
-      const generatedStints = generateStrategy(plan)
+      const raceProgress = buildRaceProgress({
+        session: raceSession,
+        pitStops: racePitStops,
+        openPitStop,
+        durationHours,
+        minPitMinutes: track.minPitSeconds / 60,
+        plan,
+      })
+      const generationPlan = {
+        ...plan,
+        raceProgress: raceProgress ?? plan.raceProgress,
+      }
+      const generatedStints = generateStrategy(generationPlan)
       const weatherResult = activeForecast
-        ? applyRainAwareStrategy({ ...plan, stints: generatedStints }, activeForecast, forecastLocation)
+        ? applyRainAwareStrategy({ ...generationPlan, stints: generatedStints }, activeForecast, forecastLocation)
         : { stints: generatedStints, adjustments: [] }
       setPlan(current => ({
         ...current,
         stints: weatherResult.stints,
+        raceProgress: raceProgress
+          ? {
+              ...raceProgress,
+              currentDriverId: openPitStop ? null : weatherResult.stints[0]?.driverId ?? null,
+              currentKartId: openPitStop ? null : weatherResult.stints[0]?.kartId ?? null,
+            }
+          : current.raceProgress,
         generatedSettings: settingsFor(current),
       }))
       setGenerationError('')
       setWeatherMessage(getWeatherAdjustmentMessage(weatherResult, forecastReady, raceStartTimestamp, raceForecastHours))
+      return true
     } catch (error) {
       setGenerationError(error.message)
+      return false
     }
   }
+
+  useEffect(() => {
+    if (!plan.generatedSettings) return
+    const recordedStopIds = new Set(racePitStops.map(stop => stop.id).filter(id => id != null))
+    if (openPitStop?.id != null) recordedStopIds.add(openPitStop.id)
+    const sameSessionProgress = plan.raceProgress?.sessionId === raceSession?.id
+    const priorStopCount = sameSessionProgress ? plan.raceProgress.pitStopsCompleted : 0
+    const newestStop = racePitStops.reduce((latest, stop) => {
+      const entryTime = stop.entryTime == null ? NaN : new Date(stop.entryTime).getTime()
+      return Number.isFinite(entryTime) && (!latest || entryTime > latest.entryTime)
+        ? { id: stop.id, entryTime }
+        : latest
+    }, null)
+    const pitStopId = openPitStop?.id ?? newestStop?.id
+    if (pitStopId == null || (!openPitStop && recordedStopIds.size <= priorStopCount)) return
+    if (lastAutoPitStopId.current === pitStopId) return
+    if (createStrategy()) lastAutoPitStopId.current = pitStopId
+  }, [openPitStop?.id, plan.generatedSettings, racePitStops, raceSession?.id])
 
   function adjustCurrentPlanForRain() {
     if (validation.errors.length > 0) {
@@ -299,7 +370,9 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
   }
 
   const totalTrackMinutes = validation.rows.reduce((sum, row) => sum + row.durationMinutes, 0)
-  const stopCount = Math.max(0, plan.stints.length - 1)
+  const futureStopCount = Math.max(0, plan.stints.length - 1)
+  const completedStopCount = plan.raceProgress?.pitStopsCompleted ?? 0
+  const totalStopCount = futureStopCount + completedStopCount
 
   return (
     <main className={styles.page}>
@@ -307,7 +380,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
         <div>
           <div className={styles.eyebrow}>TEAM PIT WALL / STRATEGY</div>
           <h1>Pit stop strategy</h1>
-          <p>Keep the strongest karts on track longer. Shorten stints on slower karts, within the race rules.</p>
+          <p>Build a driver rotation and pit schedule that satisfies the race rules.</p>
         </div>
         <div className={styles.saveState} aria-live="polite">
           <span className={styles.saveDot} />
@@ -399,7 +472,10 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
         <div className={styles.ruleTiles}>
           <RuleTile label="Max stint" value={`${rules.maxStint} min`} />
           <RuleTile label="First stint cap" value={`${firstStintLimit} min`} />
-          <RuleTile label="Required pit stops" value={rules.requiredChanges[plan.category]} />
+          <RuleTile
+            label="Stops remaining"
+            value={Math.max(0, rules.requiredChanges[plan.category] - completedStopCount)}
+          />
           <RuleTile label="Minimum pit time" value={formatClock(track.minPitSeconds / 60)} />
           <RuleTile label="Official stint minimum" value={rules.officialMinStint ? `${rules.officialMinStint} min` : 'None'} />
         </div>
@@ -522,51 +598,38 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
         <section className={styles.rosterCard} aria-labelledby="karts-heading">
           <div className={styles.cardHeading}>
             <div>
-              <div className={styles.sectionKicker}>03 / PACE</div>
-              <h2 id="karts-heading">Kart pace <span>fastest first</span></h2>
+              <div className={styles.sectionKicker}>03 / KARTS</div>
+              <h2 id="karts-heading">Karts <span>change at each stop</span></h2>
             </div>
             <button
               className={styles.smallButton}
               type="button"
-              onClick={() => updatePlan('karts', [...plan.karts, { id: createId('kart'), name: '', lapSeconds: '' }])}
+              onClick={() => updatePlan('karts', [...plan.karts, { id: createId('kart'), name: '' }])}
             >
               + Add kart
             </button>
           </div>
           {plan.karts.length === 0 ? (
-            <div className={styles.emptyRoster}>Add at least two karts and enter comparable lap times.</div>
+            <div className={styles.emptyRoster}>Add at least two karts for the planned kart changes.</div>
           ) : (
             <div className={styles.rosterList}>
               {plan.karts.map((kart, index) => {
-                const rank = rankedKarts.findIndex(item => item.id === kart.id)
                 return (
                   <div className={styles.rosterRow} key={kart.id}>
-                    <span className={styles.rosterIndex}>{rank < 0 ? '—' : `P${rank + 1}`}</span>
+                    <span className={styles.rosterIndex}>{String(index + 1).padStart(2, '0')}</span>
                     <input
                       aria-label={`Kart ${index + 1} label`}
                       value={kart.name}
                       placeholder={`Kart ${index + 1}`}
                       onChange={event => updateKart(kart.id, 'name', event.target.value)}
                     />
-                    <label className={styles.paceInput}>
-                      <input
-                        aria-label={`Kart ${index + 1} representative lap time in seconds`}
-                        type="number"
-                        min="1"
-                        step="0.001"
-                        value={kart.lapSeconds}
-                        placeholder="58.500"
-                        onChange={event => updateKart(kart.id, 'lapSeconds', event.target.value)}
-                      />
-                      <span>s</span>
-                    </label>
                     <button className={styles.removeButton} type="button" aria-label={`Remove kart ${index + 1}`} onClick={() => removeKart(kart.id)}>×</button>
                   </div>
                 )
               })}
             </div>
           )}
-          <p className={styles.helperText}>Use comparable representative lap averages. The lower lap time ranks higher.</p>
+          <p className={styles.helperText}>Kart pace is not needed to create a rules-aware race schedule.</p>
         </section>
       </div>
 
@@ -574,7 +637,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
         <div className={styles.cardHeading}>
           <div>
             <div className={styles.sectionKicker}>04 / RACE PLAN</div>
-            <h2 id="strategy-heading">Stint schedule <span>{plan.stints.length} stints · {stopCount} stops</span></h2>
+            <h2 id="strategy-heading">Stint schedule <span>{plan.stints.length} stints · {totalStopCount} stops ({completedStopCount} completed)</span></h2>
           </div>
           <div className={styles.actions}>
             <button className={styles.secondaryButton} type="button" onClick={resetStints} disabled={plan.stints.length === 0}>
@@ -588,14 +651,17 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
               + Add stint
             </button>
             <button className={styles.generateButton} type="button" onClick={createStrategy}>
-              Generate weather-aware strategy
+              Generate strategy
             </button>
           </div>
         </div>
 
         <div className={styles.strategyHint}>
-          <strong>Strategy bias:</strong> fastest kart gets extra track time first; slower-kart stints start at your editable floor.
+          <strong>Greedy strategy:</strong> maximize early legal stints, then schedule the remaining mandatory stops before the finish.
           Every stop still has to meet the circuit minimum and closed-pit rules.
+          {plan.raceProgress && (
+            <span> Generated from {formatClock(plan.raceProgress.elapsedMinutes)} elapsed with {plan.raceProgress.pitStopsCompleted} stops counted.</span>
+          )}
         </div>
 
         {generationError && <div className={styles.validationError} role="alert">{generationError}</div>}
@@ -609,7 +675,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
           <Summary label="Planned elapsed" value={formatClock(validation.scheduledMinutes)} />
           <Summary label="Race target" value={formatClock(validation.raceMinutes)} />
           <Summary label="Time on track" value={formatClock(totalTrackMinutes)} />
-          <Summary label="Pit time" value={formatClock(stopCount * validation.pitMinutes)} />
+          <Summary label="Upcoming pit time" value={formatClock(futureStopCount * validation.pitMinutes)} />
         </div>
 
         {plan.stints.length > 0 && (validation.errors.length > 0 || validation.warnings.length > 0) && (
@@ -623,7 +689,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
           <div className={styles.emptyPlan}>
             <span className={styles.emptyMark}>↗</span>
             <strong>Build your race plan</strong>
-            <span>Add the driver roster and kart lap times, then generate a rules-aware starting schedule.</span>
+            <span>Add the driver and kart rosters, then generate a rules-aware starting schedule.</span>
           </div>
         ) : (
           <div className={styles.tableScroll}>
@@ -636,6 +702,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
                   <th>Start</th>
                   <th>End</th>
                   <th>Drive</th>
+                  <th>Predicted laps</th>
                   <th>Pit / weather</th>
                   <th>Track total</th>
                   <th aria-label="Actions" />
@@ -653,7 +720,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
                       >
                         <option value="">Select kart</option>
                         {plan.karts.map(kart => (
-                          <option key={kart.id} value={kart.id}>{kart.name || 'Unnamed kart'}{Number(kart.lapSeconds) > 0 ? ` · ${Number(kart.lapSeconds).toFixed(3)}s` : ''}</option>
+                          <option key={kart.id} value={kart.id}>{kart.name || 'Unnamed kart'}</option>
                         ))}
                       </select>
                     </td>
@@ -682,6 +749,9 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
                         <span>min</span>
                       </label>
                     </td>
+                    <td className={styles.timeCell}>
+                      {estimateStintLaps(row.durationMinutes, averageLapMs) ?? '—'}
+                    </td>
                     <td className={styles.pitCell}>
                       {index < plan.stints.length - 1 ? (
                         <>
@@ -709,7 +779,7 @@ export function StrategyPlanner({ raceLocation = null, raceSetup = null }) {
         )}
 
         <footer className={styles.footerNote}>
-          Editable starting plan only — race control bulletins and the live situation take priority. Changes are saved locally in this browser, not shared across devices.
+          Editable strategy only — race control bulletins and the live situation take priority. Plans regenerate on pit-in and are saved locally in this browser, not shared across devices.
         </footer>
       </section>
     </main>

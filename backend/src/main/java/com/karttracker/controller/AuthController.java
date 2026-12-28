@@ -48,7 +48,11 @@ public class AuthController {
     public AccountDto me(HttpServletRequest request) {
         return new AccountDto(
                 (String) request.getAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE),
-                (String) request.getAttribute("authenticatedEmail"));
+                (String) request.getAttribute("authenticatedEmail"),
+                authService.findById((String) request.getAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE))
+                        .map(Account::getRole).map(Enum::name).orElse("USER"),
+                authService.findById((String) request.getAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE))
+                        .map(Account::getLastLoginAt).orElse(null));
     }
 
     @PostMapping("/logout")
@@ -64,7 +68,9 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, sessionCookie(
                         result.token(), request, Duration.ofDays(result.expiresInDays())).toString())
-                .body(new AccountDto(result.account().getId(), result.account().getEmail()));
+                .body(new AccountDto(result.account().getId(), result.account().getEmail(),
+                        result.account().getRole() == null ? "USER" : result.account().getRole().name(),
+                        result.account().getLastLoginAt()));
     }
 
     private ResponseCookie sessionCookie(String token, HttpServletRequest request, Duration maxAge) {
@@ -73,12 +79,12 @@ public class AuthController {
         return ResponseCookie.from(AuthFilter.COOKIE_NAME, token)
                 .httpOnly(true)
                 .secure(secure)
-                .sameSite("Strict")
+                .sameSite("Lax")
                 .path("/api")
                 .maxAge(maxAge)
                 .build();
     }
 
     public record Credentials(String email, String password) {}
-    public record AccountDto(String id, String email) {}
+    public record AccountDto(String id, String email, String role, java.time.Instant lastLoginAt) {}
 }

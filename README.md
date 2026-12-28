@@ -96,9 +96,47 @@ requests to the backend. MySQL is not published to the host; its data is stored 
 volume. On first startup, MySQL initializes the schema from
 [`init.sql`](backend/src/main/resources/db/init.sql).
 
+Live timing connections are shared only when provider and resolved feed URL match. Each subscribed
+session receives parser output independently and is filtered by its own transponder.
+
 Create an account or sign in before starting a race. Email addresses are unique, and each account has
 its own sessions, lane settings, and live timing feed; starting another race only ends that account's
 previous active race.
+
+Temporary passwordless login is enabled by default (`karttracker.auth.passwordless=true`). Any password
+(including an empty value) is accepted, and the first login creates the account. The email
+`karttraker@gmail.com` receives the `ADMIN` role; this is configurable with
+`karttracker.admin.email`. Set passwordless mode to `false` before relying on password authentication.
+
+Pit laps are reconciled from provider Pits sections where available. Manual lap flags remain
+authoritative; the legacy short/slow-lap heuristic is disabled by default and is only a fallback
+for providers that return no pit data.
+
+The dashboard's lap total matches all displayed completed laps, including pit laps. Apex repeated
+lap-number updates with a changed time are treated as corrections to that lap, not a new numbered lap.
+
+Administrators can list active users, sessions, and accounts through `/api/admin/**`. Session
+termination is admin-only; normal dashboard reads allow administrators to view a session as read-only
+while write endpoints remain owner-only.
+
+Billing enforcement is disabled by default (`karttracker.billing.enforced=false`). When enabled,
+manual administrator grants control plan, expiry, and optional session limits; the billing webhook
+is reserved for a future provider and currently returns 501.
+
+Scheduled cleanup defaults to Wednesday 03:00 Europe/Sofia and preserves active sessions with
+activity inside the configured 12-hour protection window. Cleanup endpoints support dry runs and
+never remove users, auth sessions, entitlements, or lane names.
+
+The Live timing tab embeds the original public timing page URL saved on the session. The iframe
+remains mounted while hidden and is sandboxed; providers that block framing can be opened directly
+when an external-link fallback is added by the deployment.
+
+The Lane Performance view keeps pit-line configuration and long kart queues inside scrollable
+regions. The dashboard flex chain preserves a minimum height of zero so the lane panel can be
+scrolled instead of clipped.
+
+Lane assignments support a 30-second server-side random auto-assignment fallback. The session lane
+reset endpoint restores 3 or a configured 0-20 karts per line and clears the session queue state.
 
 Useful commands:
 
@@ -245,13 +283,18 @@ kart slots to each lane's available FIFO queue in **Lane Performance**. When a t
 returns to the end of its original lane queue and is labeled with the team name and transponder number that last drove
 it. A waiting transponder receives the first available kart from its selected lane. The assignment is reserved while
 the team is in the box and leaves the assigned list when pit exit is detected, even if timing does not provide a kart
-slot assignment. Performance is tracked per lane slot and shown with its most recent team/transponder label; averages
-use only that slot's latest session. Any kart still assigned at session end is returned to its lane queue and its final
-completed stint is recorded.
+slot assignment. Performance is tracked per lane slot and shown with its most recent team/transponder label; the
+displayed average lap and lap count come only from that slot's latest completed stint. Each box entry records the
+transponder's preceding stint, excluding the pit-entry lap. Any kart still assigned at session end is returned to its
+lane queue and its final completed stint is recorded.
 
 ---
 
 ## Lap Analysis — How It Works
+
+Historical pit stops are rebuilt on session reads from persisted pit-lap flags. Pit analysis compares
+the five clean laps before a stop with the next five clean laps after it, excluding the pit lap and
+the first out-lap.
 
 When a pit stop closes (automatically from Apex Timing or manually from the pit crew), the backend:
 

@@ -172,6 +172,12 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
             >
               Strategy & Weather
             </button>
+            <button
+              className={`${styles.tab} ${tab === 'timing' ? styles.activeTab : ''}`}
+              onClick={() => setTab('timing')}
+            >
+              Live timing
+            </button>
           </div>
 
           <div className={styles.tabContent}>
@@ -212,7 +218,26 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
               <RaceSetup setup={raceSetup} onSave={saveRaceSetup} />
             )}
             {tab === 'strategy' && (
-              <StrategyPlanner raceLocation={raceLocation} raceSetup={raceSetup} />
+              <StrategyPlanner
+                raceLocation={raceLocation}
+                raceSetup={raceSetup}
+                raceSession={session}
+                racePitStops={pitStops}
+                openPitStop={openPitStop}
+                averageLapMs={avgLapMs}
+              />
+            )}
+            {session?.originalPageUrl && (
+              <iframe
+                title="Original live timing"
+                src={session.originalPageUrl}
+                sandbox="allow-scripts allow-same-origin"
+                referrerPolicy="strict-origin-when-cross-origin"
+                style={{
+                  display: tab === 'timing' ? 'block' : 'none',
+                  width: '100%', height: '100%', minHeight: '600px', border: 0,
+                }}
+              />
             )}
           </div>
         </div>

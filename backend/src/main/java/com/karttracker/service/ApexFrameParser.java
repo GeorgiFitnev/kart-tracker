@@ -73,6 +73,10 @@ public class ApexFrameParser {
     private final Map<String, Map<Integer, String>> classes = new HashMap<>();
     /** rowId -> last lap number we have seen/emitted */
     private final Map<String, Integer> lastLap = new HashMap<>();
+    /** Last lap number emitted by a lap event (as distinct from a newer grid counter). */
+    private final Map<String, Integer> lastLapEvent = new HashMap<>();
+    /** Grid counter observed when the latest distinct-time lap event arrived. */
+    private final Map<String, Integer> lastLapEventCounter = new HashMap<>();
     /** rowId -> last lap time, used to ignore a repeated Apex lap event */
     private final Map<String, Long> lastLapTime = new HashMap<>();
     private boolean historicalReplay;
@@ -96,6 +100,8 @@ public class ApexFrameParser {
         cells.clear();
         classes.clear();
         lastLap.clear();
+        lastLapEvent.clear();
+        lastLapEventCounter.clear();
         lastLapTime.clear();
         inPit.clear();
         pitStopCounts.clear();
@@ -158,6 +164,8 @@ public class ApexFrameParser {
 
     public synchronized void beginHistoricalReplay() {
         lastLap.clear();
+        lastLapEvent.clear();
+        lastLapEventCounter.clear();
         lastLapTime.clear();
         historicalReplay = true;
     }
@@ -195,6 +203,8 @@ public class ApexFrameParser {
             if (currentLap <= lapNumber) {
                 lastLap.put(row, lapNumber);
                 lastLapTime.put(row, lapTimeMs);
+                lastLapEvent.put(row, lapNumber);
+                lastLapEventCounter.put(row, lapNumber);
             }
             return;
         }
@@ -292,9 +302,18 @@ public class ApexFrameParser {
             if (!historicalReplay && cellLaps > previous) lastLap.put(row, cellLaps);
             return null;
         }
-        int lapNumber = !historicalReplay && cellLaps > previous ? cellLaps : previous + 1;
+        boolean correctionForCurrentLap = !historicalReplay
+                && previous > 0
+                && cellLaps == previous
+                && lastLapEvent.getOrDefault(row, 0) == previous
+                && lastLapEventCounter.getOrDefault(row, 0) == cellLaps;
+        int lapNumber = correctionForCurrentLap
+                ? previous
+                : !historicalReplay && cellLaps > previous ? cellLaps : previous + 1;
         lastLap.put(row, lapNumber);
         lastLapTime.put(row, lapTimeMs);
+        lastLapEvent.put(row, lapNumber);
+        lastLapEventCounter.put(row, cellLaps);
 
         String categoryColor = cssClass(row, kartCol);
         return new ParsedLap(kart.trim(), lapNumber, lapTimeMs,

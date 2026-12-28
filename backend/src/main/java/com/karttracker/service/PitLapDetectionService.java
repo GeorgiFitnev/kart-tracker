@@ -1,11 +1,14 @@
 package com.karttracker.service;
 
 import com.karttracker.model.Lap;
+import com.karttracker.model.PitStop;
+import com.karttracker.repository.PitStopRepository;
 import com.karttracker.repository.LapRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,9 +26,69 @@ public class PitLapDetectionService {
 
     private final LapRepository lapRepository;
     private final SseEmitterService sseEmitterService;
+    private final PitStopRepository pitStopRepository;
+
+    @Value("${karttracker.pitlaps.heuristic.enabled:false}")
+    private boolean heuristicEnabled;
+
+    @Transactional
+    public void reconcileProviderPitRows(
+            String sessionId, String kartNumber, List<ApexStatisticsParser.PitRow> pitRows) {
+        java.util.Set<Integer> providerPitLaps = pitRows.stream()
+                .map(ApexStatisticsParser.PitRow::lapNumber)
+                .collect(java.util.stream.Collectors.toSet());
+        List<Lap> laps = lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber);
+        for (Lap lap : laps) {
+            if (lap.isPitLapManuallySet()) continue;
+            boolean providerFlag = providerPitLaps.contains(lap.getLapNumber());
+            if (lap.isPitLap() != providerFlag
+                    || lap.isPitLapAutoDetected()
+                    || lap.getPitLapSource() == null
+                    || (providerFlag && lap.getPitLapSource() != Lap.PitLapSource.PROVIDER)) {
+                lap.setPitLap(providerFlag);
+                lap.setPitLapAutoDetected(false);
+                lap.setPitLapSource(providerFlag ? Lap.PitLapSource.PROVIDER : null);
+                Lap saved = lapRepository.save(lap);
+                sseEmitterService.broadcastLap(sessionId, saved);
+            }
+        }
+
+        if (pitStopRepository == null) return;
+        for (ApexStatisticsParser.PitRow row : pitRows) {
+            List<PitStop> existing = pitStopRepository
+                    .findBySessionIdAndKartNumberOrderByEntryTimeAsc(sessionId, kartNumber);
+            PitStop stop = existing.stream()
+                    .filter(candidate -> candidate.getEntryLapNumber().equals(row.lapNumber()))
+                    .findFirst().orElse(null);
+            if (stop == null) {
+                Lap pitLap = lapRepository.findBySessionIdAndKartNumberAndLapNumber(
+                        sessionId, kartNumber, row.lapNumber()).orElse(null);
+                java.time.Instant pitAt = pitLap == null || pitLap.getTimestamp() == null
+                        ? java.time.Instant.now()
+                        : pitLap.getTimestamp();
+                stop = PitStop.builder()
+                        .sessionId(sessionId)
+                        .kartNumber(kartNumber)
+                        .entryLapNumber(row.lapNumber())
+                        .exitLapNumber(row.lapNumber())
+                        .entryTime(pitAt)
+                        .exitTime(pitAt)
+                        .notes("Detected from timing Pits section")
+                        .build();
+            } else if (stop.getExitTime() == null
+                    && "Detected from timing Pits section".equals(stop.getNotes())) {
+                stop.setExitLapNumber(row.lapNumber());
+                stop.setExitTime(stop.getEntryTime());
+            }
+            pitStopRepository.save(stop);
+        }
+    }
 
     @Transactional
     public void detectPitLaps(String sessionId, String kartNumber) {
+        if (!heuristicEnabled) {
+            return;
+        }
         List<Lap> laps = lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc(sessionId, kartNumber);
         for (int index = 0; index < laps.size(); index++) {
             Lap lap = laps.get(index);

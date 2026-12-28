@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   applyRainAwareStrategy,
+  buildRaceProgress,
+  estimateStintLaps,
   generateStrategy,
   getScheduleRows,
   TRACKS,
@@ -38,10 +40,12 @@ test('generates a race-length plan within stint, stop, and kart-change rules', (
   assert.equal(plan.stints.length - 1, 8)
   assert.equal(result.scheduledMinutes, 240)
   assert.ok(plan.stints.every(stint => stint.durationMinutes <= 40))
+  assert.equal(plan.stints[0].durationMinutes, 40)
+  assert.ok(plan.stints[0].durationMinutes > plan.stints.at(-1).durationMinutes)
   assert.notEqual(plan.stints[0].kartId, plan.stints[1].kartId)
 })
 
-test('assigns more drive time to faster karts while respecting the first-stint cap', () => {
+test('kart representative lap times do not affect a rules-aware schedule', () => {
   const plan = makePlan({
     durationHours: 6,
     category: 'SILVER',
@@ -50,18 +54,115 @@ test('assigns more drive time to faster karts while respecting the first-stint c
       { id: 'fast', name: '#fast', lapSeconds: '58.0' },
     ],
   })
+  const firstSchedule = generateStrategy(plan)
+  const paceChanged = {
+    ...plan,
+    karts: plan.karts.map(kart => ({
+      ...kart,
+      lapSeconds: kart.id === 'slow' ? '58.0' : '62.0',
+    })),
+  }
+  const secondSchedule = generateStrategy(paceChanged)
+
+  assert.deepEqual(
+    firstSchedule.map(stint => stint.durationMinutes),
+    secondSchedule.map(stint => stint.durationMinutes)
+  )
+  assert.equal(firstSchedule[0].durationMinutes, 30)
+  assert.ok(firstSchedule.every((stint, index) => index === 0 || stint.durationMinutes <= 40))
+  assert.ok(firstSchedule.every((stint, index) => index === 0 || stint.driverId !== firstSchedule[index - 1].driverId))
+})
+
+test('regenerates only remaining mandatory stops from current race progress', () => {
+  const plan = makePlan({
+    category: 'GOLD',
+    raceProgress: {
+      sessionId: 'session-1',
+      elapsedMinutes: 160,
+      pitStopsCompleted: 9,
+      completedDriverMinutes: { d1: 40, d2: 40 },
+      recentDriverIds: ['d1', 'd1'],
+      consecutiveDriverStints: 2,
+      lastKartId: 'k1',
+      currentDriverId: 'd2',
+      currentKartId: 'k2',
+    },
+  })
   plan.stints = generateStrategy(plan)
 
-  const fastMinutes = plan.stints
-    .filter(stint => stint.kartId === 'fast')
-    .reduce((sum, stint) => sum + stint.durationMinutes, 0)
-  const slowMinutes = plan.stints
-    .filter(stint => stint.kartId === 'slow')
-    .reduce((sum, stint) => sum + stint.durationMinutes, 0)
-  assert.ok(fastMinutes > slowMinutes)
-  assert.equal(plan.stints[0].durationMinutes, 30)
-  assert.ok(plan.stints.every((stint, index) => index === 0 || stint.durationMinutes <= 40))
-  assert.ok(plan.stints.every((stint, index) => index === 0 || stint.driverId !== plan.stints[index - 1].driverId))
+  const validation = validateStrategy(plan)
+  const rows = getScheduleRows(plan.stints, validation.pitMinutes, 160)
+  assert.deepEqual(validation.errors, [])
+  assert.equal(plan.stints.length - 1 + 9, validation.requiredStops)
+  assert.equal(rows[0].startMinutes, 160)
+  assert.equal(rows.at(-1).endMinutes, 240)
+  assert.ok(plan.stints[0].durationMinutes > 35)
+  assert.equal(plan.stints[0].driverId, 'd2')
+  assert.equal(plan.stints[0].kartId, 'k2')
+})
+
+test('accounts for the remaining box time before the next stint begins', () => {
+  const plan = makePlan({
+    raceProgress: {
+      elapsedMinutes: 90,
+      pitStopsCompleted: 2,
+      currentPitRemainingMinutes: TRACKS[0].minPitSeconds / 60,
+    },
+  })
+  plan.stints = generateStrategy(plan)
+
+  const validation = validateStrategy(plan)
+  assert.deepEqual(validation.errors, [])
+  assert.equal(
+    validation.rows[0].startMinutes,
+    90 + TRACKS[0].minPitSeconds / 60
+  )
+  assert.equal(validation.rows.at(-1).endMinutes, 240)
+})
+
+test('builds current race progress from recorded pit entries and active box time', () => {
+  const startedAt = Date.UTC(2026, 0, 1)
+  const openPitStop = {
+    id: 2,
+    entryTime: startedAt + 40 * 60_000,
+  }
+  const progress = buildRaceProgress({
+    session: { id: 'session-1', startedAt: new Date(startedAt).toISOString() },
+    pitStops: [
+      { id: 1, entryTime: startedAt + 10 * 60_000, exitTime: startedAt + 12 * 60_000 },
+      openPitStop,
+    ],
+    openPitStop,
+    durationHours: 4,
+    minPitMinutes: TRACKS[0].minPitSeconds / 60,
+    plan: {
+      raceProgress: {
+        sessionId: 'session-1',
+        elapsedMinutes: 30,
+        pitStopsCompleted: 1,
+        recentDriverIds: ['d2'],
+        completedDriverMinutes: { d1: 20 },
+      },
+      stints: [
+        { driverId: 'd1', kartId: 'k1', durationMinutes: 40 },
+        { driverId: 'd2', kartId: 'k2', durationMinutes: 40 },
+      ],
+    },
+    now: startedAt + 41 * 60_000,
+  })
+
+  assert.equal(progress.pitStopsCompleted, 2)
+  assert.equal(progress.elapsedMinutes, 41)
+  assert.equal(progress.currentPitRemainingMinutes, 1.25)
+  assert.equal(progress.completedDriverMinutes.d1, 30)
+  assert.equal(progress.recentDriverIds[0], 'd1')
+  assert.equal(progress.lastKartId, 'k1')
+})
+
+test('estimates completed laps from the team average lap time', () => {
+  assert.equal(estimateStintLaps(35, 60_000), 35)
+  assert.equal(estimateStintLaps(35.5, 60_000), 35)
+  assert.equal(estimateStintLaps(35, null), null)
 })
 
 test('adds stops when needed to satisfy per-driver maximum driving time', () => {

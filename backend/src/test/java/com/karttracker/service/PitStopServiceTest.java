@@ -16,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -150,7 +151,38 @@ class PitStopServiceTest {
     }
 
     @Test
-    void latestKartPerformanceUsesOnlyEachLaneKartsNewestSession() {
+    void loadsHistoricalPitStopFromPersistedProviderPitLap() {
+        Lap historicalPitLap = Lap.builder()
+                .id(11L)
+                .sessionId("session")
+                .kartNumber("42")
+                .lapNumber(8)
+                .lapTimeMs(180_000L)
+                .timestamp(Instant.parse("2026-01-01T10:08:00Z"))
+                .pitLap(true)
+                .pitLapSource(Lap.PitLapSource.PROVIDER)
+                .build();
+        when(lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc("session", "42"))
+                .thenReturn(List.of(historicalPitLap));
+        AtomicReference<PitStop> savedStop = new AtomicReference<>();
+        when(pitStopRepository.findBySessionIdAndKartNumberOrderByEntryTimeAsc("session", "42"))
+                .thenReturn(List.of())
+                .thenAnswer(invocation -> List.of(savedStop.get()));
+        when(pitStopRepository.save(any(PitStop.class))).thenAnswer(invocation -> {
+            savedStop.set(invocation.getArgument(0));
+            return savedStop.get();
+        });
+
+        pitStopService.getPitStops("session", "42");
+
+        verify(pitStopRepository).save(any(PitStop.class));
+        assertEquals(8, savedStop.get().getEntryLapNumber());
+        assertEquals(8, savedStop.get().getExitLapNumber());
+        assertEquals(savedStop.get().getEntryTime(), savedStop.get().getExitTime());
+    }
+
+    @Test
+    void latestKartPerformanceUsesOnlyTheLastCompletedStintInEachLaneKartsNewestSession() {
         when(pitStopRepository.findAllBySessionCreatedAtDescending()).thenReturn(List.of(
                 stint(1L, "new-session", "team-42", 7L, 60_000L, 10),
                 stint(2L, "new-session", "team-8", 7L, 80_000L, 14),
@@ -167,16 +199,36 @@ class PitStopServiceTest {
                 .filter(item -> item.laneKartId().equals(7L))
                 .findFirst()
                 .orElseThrow();
-        assertEquals(70_000L, kart7.averageLapTimeMs());
-        assertEquals(12.0, kart7.averageLapsPerStint());
-        assertEquals(2, kart7.stintCount());
+        assertEquals(80_000L, kart7.averageLapTimeMs());
+        assertEquals(14, kart7.latestStintLapCount());
         KartPerformanceDto kart9 = performance.stream()
                 .filter(item -> item.laneKartId().equals(9L))
                 .findFirst()
                 .orElseThrow();
         assertEquals(100_000L, kart9.averageLapTimeMs());
-        assertEquals(20.0, kart9.averageLapsPerStint());
+        assertEquals(20, kart9.latestStintLapCount());
         assertTrue(performance.stream().noneMatch(item -> item.laneKartId().equals(4L)));
+    }
+
+    @Test
+    void boxEntryStoresTheCompletedStintEvenWhenNoPreviousLaneKartWasAssigned() {
+        RaceSession session = RaceSession.builder().id("session").kartNumber("42").build();
+        when(pitStopRepository.findBySessionIdAndKartNumberAndExitTimeIsNull("session", "42"))
+                .thenReturn(Optional.empty());
+        when(lapRepository.findMaxLapNumber("session", "42")).thenReturn(Optional.of(4));
+        when(lapRepository.findStintLaps("session", "42", 0, 4)).thenReturn(List.of(
+                Lap.builder().lapNumber(1).lapTimeMs(60_000L).build(),
+                Lap.builder().lapNumber(2).lapTimeMs(62_000L).build(),
+                Lap.builder().lapNumber(3).lapTimeMs(64_000L).build(),
+                Lap.builder().lapNumber(4).lapTimeMs(180_000L).build()
+        ));
+        when(pitStopRepository.save(any(PitStop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PitStop stop = pitStopService.enterBox(session, "42", "Team 42", "timing");
+
+        assertEquals(62_000L, stop.getStintAvgLapMs());
+        assertEquals(3, stop.getStintLapCount());
+        assertNull(stop.getCompletedLaneKartId());
     }
 
     @Test

@@ -9,6 +9,8 @@ import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.PitStopService;
 import com.karttracker.service.PitLapDetectionService;
 import com.karttracker.service.SseEmitterService;
+import com.karttracker.repository.AccountRepository;
+import com.karttracker.model.Account;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +35,7 @@ public class TimingController {
     private final PitStopService pitStopService;
     private final PitLapDetectionService pitLapDetectionService;
     private final RaceSessionRepository raceSessionRepository;
+    private final AccountRepository accountRepository;
 
     /**
      * SSE stream: GET /api/timing/{sessionId}/stream
@@ -42,7 +45,7 @@ public class TimingController {
     public ResponseEntity<SseEmitter> streamLaps(
             @PathVariable String sessionId,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
-        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+        if (!canReadSession(sessionId, accountId)) {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(sseEmitterService.createEmitter(sessionId));
@@ -54,7 +57,7 @@ public class TimingController {
             @PathVariable String sessionId,
             @RequestParam(required = false) String kartNumber,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
-        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+        if (!canReadSession(sessionId, accountId)) {
             return ResponseEntity.notFound().build();
         }
 
@@ -72,7 +75,7 @@ public class TimingController {
             @PathVariable String sessionId,
             @RequestParam(defaultValue = "3") int top,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
-        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+        if (!canReadSession(sessionId, accountId)) {
             return ResponseEntity.notFound().build();
         }
         try {
@@ -88,7 +91,7 @@ public class TimingController {
             @PathVariable Long lapId,
             @RequestBody PitLapRequest request,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
-        if (raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isEmpty()) {
+        if (!canReadSession(sessionId, accountId)) {
             return ResponseEntity.notFound().build();
         }
         Optional<Lap> lapResult = lapRepository.findById(lapId);
@@ -106,6 +109,7 @@ public class TimingController {
         lap.setPitLap(request.pitLap());
         lap.setPitLapAutoDetected(false);
         lap.setPitLapManuallySet(true);
+        lap.setPitLapSource(Lap.PitLapSource.MANUAL);
         Lap saved = lapRepository.save(lap);
         sseEmitterService.broadcastLap(sessionId, saved);
         return ResponseEntity.ok(saved);
@@ -183,4 +187,15 @@ public class TimingController {
     ) {}
 
     public record PitLapRequest(boolean pitLap) {}
+
+    private boolean canReadSession(String sessionId, String accountId) {
+        boolean admin = accountRepository != null
+                && accountRepository.findById(accountId)
+                        .map(Account::getRole)
+                        .map(role -> role == Account.Role.ADMIN)
+                        .orElse(false);
+        return admin
+                ? raceSessionRepository.findById(sessionId).isPresent()
+                : raceSessionRepository.findByIdAndOwnerId(sessionId, accountId).isPresent();
+    }
 }

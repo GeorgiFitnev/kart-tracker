@@ -29,6 +29,7 @@ public interface PitStopRepository extends JpaRepository<PitStop, Long> {
 
     /** Find the currently open pit stop (kart is in box) */
     Optional<PitStop> findBySessionIdAndKartNumberAndExitTimeIsNull(String sessionId, String kartNumber);
+    List<PitStop> findByExitTimeIsNull();
 
     @Query("""
         SELECT CASE WHEN COUNT(p) > 0 THEN true ELSE false END

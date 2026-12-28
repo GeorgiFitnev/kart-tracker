@@ -21,4 +21,21 @@ class ApexStatisticsParserTest {
                         new ApexStatisticsParser.ParsedLap(2, 70_000L)),
                 ApexStatisticsParser.parseLapRows(response, "95480"));
     }
+
+    @Test
+    void parsesProviderPitRowsAndRetainsRawColumns() {
+        String response = """
+                Pits
+                1|54|00:59:09|00:59:09|Fake Driver|3:00.825
+                """;
+        List<ApexStatisticsParser.PitRow> rows =
+                ApexStatisticsParser.parsePitRows(response, "95480");
+        assertEquals(1, rows.size());
+        assertEquals(1, rows.get(0).stopNumber());
+        assertEquals(54, rows.get(0).lapNumber());
+        assertEquals("Fake Driver", rows.get(0).driverName());
+        assertEquals(180_825L, rows.get(0).lapTimeMs());
+        assertEquals(List.of("1", "54", "00:59:09", "00:59:09", "Fake Driver", "3:00.825"),
+                rows.get(0).rawColumns());
+    }
 }

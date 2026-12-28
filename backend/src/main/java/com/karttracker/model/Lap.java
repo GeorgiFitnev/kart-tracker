@@ -57,6 +57,10 @@ public class Lap {
     @Builder.Default
     private boolean pitLapManuallySet = false;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private PitLapSource pitLapSource;
+
     /** Session this lap belongs to */
     @Column(nullable = false)
     private String sessionId;
@@ -64,6 +68,12 @@ public class Lap {
     public enum TimingSource {
         APEX_TIMING,
         HAMMER_TIMING,
+        MANUAL
+    }
+
+    public enum PitLapSource {
+        PROVIDER,
+        HEURISTIC,
         MANUAL
     }
 

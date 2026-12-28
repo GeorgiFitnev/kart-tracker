@@ -3,6 +3,8 @@ package com.karttracker.model;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -27,9 +29,24 @@ public class Account {
     private String email;
 
     @JsonIgnore
-    @Column(name = "password_hash", nullable = false, length = 100)
+    @Column(name = "password_hash", length = 100)
     private String passwordHash;
 
     @Column(nullable = false)
     private Instant createdAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    private Role role;
+
+    @Builder.Default
+    @Column(nullable = false)
+    private boolean enabled = true;
+
+    private Instant lastLoginAt;
+
+    public enum Role {
+        ADMIN,
+        USER
+    }
 }

@@ -37,6 +37,11 @@ public class SseEmitterService {
         return emitter;
     }
 
+    public int emitterCount(String sessionId) {
+        List<SseEmitter> emitters = sessionEmitters.get(sessionId);
+        return emitters == null ? 0 : emitters.size();
+    }
+
     public void broadcastLap(String sessionId, Lap lap) {
         broadcast(sessionId, "new-lap", Map.of(
                 "id", lap.getId(),

@@ -23,10 +23,10 @@ public class LapAnalysisService {
     private final LapRepository lapRepository;
     private final PitStopRepository pitStopRepository;
 
-    @Value("${karttracker.analysis.pre-pit-window:3}")
+    @Value("${karttracker.analysis.pre-pit-window:5}")
     private int prePitWindow;
 
-    @Value("${karttracker.analysis.post-pit-window:3}")
+    @Value("${karttracker.analysis.post-pit-window:5}")
     private int postPitWindow;
 
     /** Total laps skipped after leaving the box, including the automatically excluded out-lap */
@@ -50,17 +50,17 @@ public class LapAnalysisService {
         // The pit lap itself
         Optional<Lap> pitLapOpt = lapRepository.findBySessionIdAndKartNumberAndLapNumber(sessionId, kartNumber, pitLapNumber);
 
-        // Post-pit laps
-        // Only available once the kart has left the box; skip the out-lap(s)
+        // Post-pit laps. The first lap after the pit lap is the out-lap and is excluded.
         List<Lap> postLaps = List.of();
         if (pitStop.getExitLapNumber() != null) {
-            int additionalSkip = Math.max(0, postPitSkip - 1);
+            int skipLaps = Math.max(1, postPitSkip);
             List<Lap> fetched = lapRepository.findPostPitLaps(
                     sessionId, kartNumber, pitStop.getExitLapNumber(),
-                    PageRequest.of(0, postPitWindow + additionalSkip));
-            postLaps = fetched.size() > additionalSkip
-                    ? fetched.subList(additionalSkip, fetched.size())
-                    : List.of();
+                    PageRequest.of(0, postPitWindow + skipLaps));
+            postLaps = fetched.stream()
+                    .filter(lap -> lap.getLapNumber() > pitLapNumber + skipLaps)
+                    .limit(postPitWindow)
+                    .toList();
         }
 
         long prePitAvg = computeAvg(preLaps);

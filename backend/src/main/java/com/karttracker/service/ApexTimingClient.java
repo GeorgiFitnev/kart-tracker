@@ -192,6 +192,7 @@ public class ApexTimingClient extends TimingWebSocketClient {
         }
 
         List<ApexStatisticsParser.ParsedLap> history = List.of();
+        List<ApexStatisticsParser.PitRow> pitRows = List.of();
         for (int requested = HISTORY_BATCH_SIZE; requested <= HISTORY_MAX_LAPS;
              requested = Math.min(requested + HISTORY_BATCH_SIZE, HISTORY_MAX_LAPS)) {
             try {
@@ -218,6 +219,9 @@ public class ApexTimingClient extends TimingWebSocketClient {
 
                 List<ApexStatisticsParser.ParsedLap> rows =
                         ApexStatisticsParser.parseLapRows(response.body(), kart.rowId());
+                List<ApexStatisticsParser.PitRow> parsedPits =
+                        ApexStatisticsParser.parsePitRows(response.body(), kart.rowId());
+                if (!parsedPits.isEmpty()) pitRows = parsedPits;
                 if (rows.isEmpty() && !response.body().isBlank()) {
                     throw new IOException("ApexTiming returned no lap rows for the selected kart");
                 }
@@ -245,6 +249,10 @@ public class ApexTimingClient extends TimingWebSocketClient {
                         .build())
                 .toList();
         processHistoricalLaps(session.getId(), laps);
+        if (!pitRows.isEmpty()) {
+            pitLapDetectionService.reconcileProviderPitRows(
+                    session.getId(), session.getKartNumber(), pitRows);
+        }
         log.info("[APEX_TIMING] Preloaded {} historical laps for kart {}",
                 laps.size(), session.getKartNumber());
     }

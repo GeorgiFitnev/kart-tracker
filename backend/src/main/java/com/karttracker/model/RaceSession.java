@@ -54,6 +54,9 @@ public class RaceSession {
 
     private Instant startedAt;
     private Instant finishedAt;
+    private Instant lastActivityAt;
+    @Column(length = 1000)
+    private String originalPageUrl;
 
     public enum SessionStatus {
         CREATED,
