@@ -141,6 +141,20 @@ class ApexFrameParserTest {
     }
 
     @Test
+    void parsesLocalizedCommentEntriesWithoutDependingOnTheirHeaderLabel() {
+        ApexFrameParser parser = new ApexFrameParser();
+        ApexFrameParser.Result result = parser.parseFrame(
+                "com||<p><b>13:38</b><span data-flag=\"red\"></span>"
+                        + "<span class=\"no16\">22</span>Penalty - 1 lap</p>"
+                        + "<p><b>09:56</b><span data-flag=\"green\"></span>Start</p>");
+
+        assertEquals(List.of(
+                        new ApexFrameParser.TimingComment("13:38", "red", "22", "Penalty - 1 lap"),
+                        new ApexFrameParser.TimingComment("09:56", "green", "", "Start")),
+                result.comments());
+    }
+
+    @Test
     void resolvesSelectedKartToItsStatisticsRowAndCategoryColor() {
         ApexFrameParser p = initialised();
 

@@ -1,6 +1,7 @@
 package com.karttracker.controller;
 
 import com.karttracker.model.Lap;
+import com.karttracker.model.TimingMessage;
 import com.karttracker.repository.LapRepository;
 import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.service.LapComparisonService;
@@ -8,6 +9,8 @@ import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.PitStopService;
 import com.karttracker.service.PitLapDetectionService;
 import com.karttracker.service.SseEmitterService;
+import com.karttracker.service.TimingMessageService;
+import com.karttracker.repository.AccountRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -49,6 +52,12 @@ class TimingControllerTest {
     @Mock
     private RaceSessionRepository raceSessionRepository;
 
+    @Mock
+    private AccountRepository accountRepository;
+
+    @Mock
+    private TimingMessageService timingMessageService;
+
     @InjectMocks
     private TimingController timingController;
 
@@ -63,6 +72,30 @@ class TimingControllerTest {
 
         assertEquals(1, response.getBody().size());
         verify(pitLapDetectionService).detectPitLaps("session", "8");
+    }
+
+    @Test
+    void timingMessagesAreReturnedOnlyForTheOwningAccount() {
+        TimingMessage message = TimingMessage.builder()
+                .id("message")
+                .sessionId("session")
+                .text("Penalty")
+                .build();
+        when(raceSessionRepository.findByIdAndOwnerId("session", "owner"))
+                .thenReturn(Optional.of(com.karttracker.model.RaceSession.builder().id("session").build()));
+        when(timingMessageService.getMessages("session")).thenReturn(java.util.List.of(message));
+
+        var response = timingController.getTimingMessages("session", "owner");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(java.util.List.of(message), response.getBody());
+    }
+
+    @Test
+    void timingMessagesForAnotherAccountAreNotFound() {
+        var response = timingController.getTimingMessages("session", "other-owner");
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        verify(timingMessageService, never()).getMessages("session");
     }
 
     @Test

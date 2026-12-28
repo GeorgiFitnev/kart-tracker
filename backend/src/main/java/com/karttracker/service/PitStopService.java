@@ -31,6 +31,7 @@ public class PitStopService {
     private final LapAnalysisService lapAnalysisService;
     private final SseEmitterService sseEmitterService;
     private final LaneQueueService laneQueueService;
+    private final TimingMessageService timingMessageService;
 
     /**
      * Called when pit crew presses "ENTER BOX".
@@ -158,6 +159,9 @@ public class PitStopService {
             );
         }
         pitStopRepository.save(pitStop);
+        if (session.getKartNumber().equals(kartNumber)) {
+            timingMessageService.markTimePenaltiesServedIfMet(sessionId, pitStop.getBoxDurationMs());
+        }
 
         log.info("Kart {} exited box at lap {} (pit stop #{}, duration {}ms)",
                 kartNumber, exitLap, pitStop.getId(), pitStop.getBoxDurationMs());

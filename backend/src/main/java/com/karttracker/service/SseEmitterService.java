@@ -3,12 +3,14 @@ package com.karttracker.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.karttracker.model.Lap;
 import com.karttracker.model.PitStop;
+import com.karttracker.model.TimingMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -96,6 +98,17 @@ public class SseEmitterService {
         broadcast(sessionId, "pit-count", Map.of(
                 "kartNumber", kartNumber,
                 "count", count
+        ));
+    }
+
+    public void broadcastTimingMessage(String sessionId, TimingMessage message) {
+        broadcast(sessionId, "timing-message", message);
+    }
+
+    public void broadcastOfficialRaceStart(String sessionId, LocalTime officialStartTime) {
+        broadcast(sessionId, "official-race-start", Map.of(
+                "sessionId", sessionId,
+                "officialStartTime", officialStartTime.toString()
         ));
     }
 

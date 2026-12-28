@@ -28,9 +28,29 @@ CREATE TABLE IF NOT EXISTS race_sessions (
     timing_url VARCHAR(500),
     timing_origin VARCHAR(255),
     started_at DATETIME(6),
+    official_start_time TIME,
     finished_at DATETIME(6),
     PRIMARY KEY (id)
     ,INDEX idx_race_sessions_owner_status (owner_id, status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS timing_messages (
+    id VARCHAR(64) NOT NULL,
+    session_id VARCHAR(255) NOT NULL,
+    provider_time VARCHAR(8),
+    flag VARCHAR(32),
+    kart_number VARCHAR(40),
+    message_text VARCHAR(2000) NOT NULL,
+    message_type VARCHAR(16) NOT NULL,
+    lap_penalty_count INT NOT NULL,
+    time_penalty_seconds INT NOT NULL,
+    dismissed BOOLEAN NOT NULL,
+    time_penalty_served BOOLEAN NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (id),
+    INDEX idx_timing_messages_session_created (session_id, created_at),
+    CONSTRAINT fk_timing_messages_session FOREIGN KEY (session_id)
+        REFERENCES race_sessions(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS laps (

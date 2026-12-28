@@ -25,6 +25,7 @@ import {
   OPEN_METEO_URL,
   parseVenueLocalDateTime,
 } from '../utils/weather'
+import { getEffectiveRaceStartTimestamp } from '../utils/timingMessages'
 
 const STORAGE_KEY = 'karttracker.pit-strategy.v2'
 const LEGACY_STORAGE_KEY = 'karttracker.pit-strategy.v1'
@@ -146,13 +147,14 @@ export function StrategyPlanner({
   const forecastLocationKey = `${forecastLocation.latitude},${forecastLocation.longitude},${forecastLocation.timeZone}`
   const forecastReady = weatherState.status === 'loaded' && weatherState.trackId === forecastLocationKey
   const activeForecast = forecastReady ? weatherState.forecast : null
-  const sessionStartedAt = raceSession?.startedAt
-    ? new Date(raceSession.startedAt).getTime()
-    : null
+  const sessionStartedAt = getEffectiveRaceStartTimestamp(raceSession, forecastLocation.timeZone)
+  const effectiveRaceSession = raceSession && Number.isFinite(sessionStartedAt)
+    ? { ...raceSession, startedAt: new Date(sessionStartedAt).toISOString() }
+    : raceSession
   const raceStartTimestamp = parseVenueLocalDateTime(plan.raceStartLocal, forecastLocation.timeZone)
   const raceForecastHours = getRaceForecastHours(activeForecast, raceStartTimestamp, durationHours)
   const raceState = buildRaceState({
-    session: raceSession,
+    session: effectiveRaceSession,
     setup: raceSetup,
     pitStops: racePitStops,
     laps: raceLaps,
@@ -261,7 +263,7 @@ export function StrategyPlanner({
   function createStrategy() {
     try {
       const raceProgress = buildRaceProgress({
-        session: raceSession,
+        session: effectiveRaceSession,
         pitStops: racePitStops,
         openPitStop,
         durationHours,

@@ -19,6 +19,7 @@ export function useRaceData() {
   const [loading, setLoading]       = useState(true)
   const [error, setError]           = useState(null)
   const [raceSetup, setRaceSetup] = useState(null)
+  const [timingMessages, setTimingMessages] = useState([])
 
   const refreshPitStops = useCallback(async (sessionId, kartNumber) => {
     const [ownStops, allStops] = await Promise.all([
@@ -53,21 +54,24 @@ export function useRaceData() {
         LaneAPI.getQueue(),
       ])
       setSession(active)
+      setTimingMessages([])
       setLaneNames(configuredLanes)
       setKartPerformance(latestKartPerformance || [])
       setLaneKarts(availableKarts || [])
 
       if (active) {
-        const [lapsData, stopsData, allStopsData, setup] = await Promise.all([
+        const [lapsData, stopsData, allStopsData, setup, messages] = await Promise.all([
           TimingAPI.getLaps(active.id, active.kartNumber),
           PitAPI.getStops(active.id, active.kartNumber),
           PitAPI.getStops(active.id),
           RaceAPI.getSetup(active.id).catch(() => null),
+          TimingAPI.getMessages(active.id),
         ])
         setLaps(dedupeLaps(lapsData || []))
         setPitStops(stopsData || [])
         setAllPitStops(allStopsData || [])
         setRaceSetup(setup)
+        setTimingMessages(messages || [])
 
         // Check for open pit stop
         const open = await PitAPI.getOpen(active.id, active.kartNumber).catch(() => null)
@@ -125,6 +129,16 @@ export function useRaceData() {
     }
   }, [session, refreshLapComparison])
 
+  const dismissTimingMessage = useCallback(async (messageId) => {
+    if (!session) return
+    try {
+      const message = await TimingAPI.dismissMessage(session.id, messageId)
+      setTimingMessages(previous => previous.map(item => item.id === message.id ? message : item))
+    } catch (e) {
+      setError(e.message)
+    }
+  }, [session])
+
   // ── SSE live updates ──────────────────────────────────────────────────────
 
   useSSE(session?.id, {
@@ -172,6 +186,19 @@ export function useRaceData() {
         setSession(prev => prev ? { ...prev, reportedPitStopCount: data.count } : prev)
       }
     },
+    onTimingMessage: (message) => {
+      setTimingMessages(previous => [
+        message,
+        ...previous.filter(item => item.id !== message.id),
+      ])
+    },
+    onOfficialRaceStart: (data) => {
+      if (data.sessionId === session?.id) {
+        setSession(previous => previous
+          ? { ...previous, officialStartTime: data.officialStartTime }
+          : previous)
+      }
+    },
   })
 
   // ── Actions ───────────────────────────────────────────────────────────────
@@ -189,6 +216,7 @@ export function useRaceData() {
     setAllPitStops([])
     setPitWindows([])
     setOpenPitStop(null)
+    setTimingMessages([])
     setLapComparison(null)
     setRaceSetup(await RaceAPI.getSetup(newSession.id).catch(() => null))
     return newSession
@@ -278,11 +306,12 @@ export function useRaceData() {
     // derived
     avgLapMs, bestLapMs, cleanLaps,
     lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
-    raceSetup,
+    raceSetup, timingMessages,
     // actions
     startSession, finishSession, enterBox, exitBox, addManualLap,
     assignLane, saveLaneNames, saveRaceSetup, addLaneKart, removeLaneKart,
     setLapPitFlag,
+    dismissTimingMessage,
     laneNames,
     reload: loadSession,
   }

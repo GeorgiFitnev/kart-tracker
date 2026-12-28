@@ -1,8 +1,11 @@
 import styles from './StatsBar.module.css'
 import { formatMs } from '../utils/format'
+import { getHighestLapNumber } from '../utils/laps'
+import { getLapPenaltyCount } from '../utils/timingMessages'
 
-export function StatsBar({ session, laps, pitStops, avgLapMs, bestLapMs }) {
-  const totalLaps  = laps.length
+export function StatsBar({ session, laps, pitStops, avgLapMs, bestLapMs, timingMessages = [] }) {
+  const totalLaps  = getHighestLapNumber(laps)
+  const lapsAfterPenalties = Math.max(0, totalLaps - getLapPenaltyCount(timingMessages))
   const pitCount   = Math.max(session?.reportedPitStopCount ?? 0, pitStops.length)
 
   return (
@@ -13,6 +16,7 @@ export function StatsBar({ session, laps, pitStops, avgLapMs, bestLapMs }) {
       </div>
 
       <Stat label="Laps" value={totalLaps || '—'} />
+      <Stat label="Laps after penalties" value={totalLaps ? lapsAfterPenalties : '—'} />
       <Stat label="Best lap" value={formatMs(bestLapMs)} highlight />
       <Stat label="Avg lap" value={formatMs(avgLapMs)} />
       <Stat label="Pit stops" value={pitCount} />

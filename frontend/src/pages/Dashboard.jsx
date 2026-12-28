@@ -11,8 +11,10 @@ import { PitAnalysis } from '../components/PitAnalysis'
 import { LanePerformance } from '../components/LanePerformance'
 import { LapComparison } from '../components/LapComparison'
 import { RaceSetup } from '../components/RaceSetup'
+import { TimingMessages } from '../components/TimingMessages'
 import { StrategyPlanner } from './StrategyPlanner'
 import { TRACKS } from '../utils/strategy'
+import { getPendingTimePenaltySeconds } from '../utils/timingMessages'
 
 export function Dashboard() {
   const [account, setAccount] = useState(null)
@@ -73,7 +75,7 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
     startSession, finishSession, enterBox, exitBox, reload,
     assignLane, laneNames, saveLaneNames, addLaneKart, removeLaneKart, setLapPitFlag,
     lapComparison, comparisonTopCount, setComparisonTopCount, comparisonLoading,
-    raceSetup, saveRaceSetup,
+    raceSetup, saveRaceSetup, timingMessages, dismissTimingMessage,
   } = useRaceData()
 
   const [tab, setTab] = useState('live')
@@ -86,6 +88,8 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
     stop => stop.exitTime == null && !stop.assignedLaneKartId && !stop.assignedPhysicalKartNumber
   )
   const setupTrack = TRACKS.find(track => track.id === raceSetup?.trackId)
+  const pitTrack = setupTrack ?? TRACKS[0]
+  const pendingTimePenaltySeconds = getPendingTimePenaltySeconds(timingMessages)
   const raceLocation = setupTrack
     ? {
         city: setupTrack.name,
@@ -192,6 +196,13 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
         pitStops={pitStops}
         avgLapMs={avgLapMs}
         bestLapMs={bestLapMs}
+        timingMessages={timingMessages}
+      />
+      <TimingMessages
+        messages={timingMessages}
+        session={session}
+        timeZone={pitTrack.timeZone}
+        onDismiss={dismissTimingMessage}
       />
 
       {/* Main layout */}
@@ -323,6 +334,8 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
             openPitStop={openPitStop}
             onEnter={enterBox}
             onExit={exitBox}
+            minimumPitSeconds={pitTrack.minPitSeconds}
+            timePenaltySeconds={pendingTimePenaltySeconds}
           />
 
           {/* Session controls */}

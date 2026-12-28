@@ -65,13 +65,21 @@ public abstract class TimingWebSocketClient {
     public record PitCountSignal(String kartNumber, int count) { }
 
     /** What one frame contained. */
-    protected record FeedResult(List<Lap> laps, List<PitSignal> pit, List<PitCountSignal> pitCounts) {
+    protected record FeedResult(
+            List<Lap> laps,
+            List<PitSignal> pit,
+            List<PitCountSignal> pitCounts,
+            List<ApexFrameParser.TimingComment> comments) {
+        protected FeedResult(List<Lap> laps, List<PitSignal> pit, List<PitCountSignal> pitCounts) {
+            this(laps, pit, pitCounts, List.of());
+        }
+
         protected FeedResult(List<Lap> laps, List<PitSignal> pit) {
-            this(laps, pit, List.of());
+            this(laps, pit, List.of(), List.of());
         }
 
         static FeedResult laps(List<Lap> laps) {
-            return new FeedResult(laps, List.of(), List.of());
+            return new FeedResult(laps, List.of(), List.of(), List.of());
         }
     }
 
@@ -80,6 +88,7 @@ public abstract class TimingWebSocketClient {
     @Autowired protected RaceSessionRepository sessionRepository;
     @Autowired protected PitStopService pitStopService;
     @Autowired protected PitLapDetectionService pitLapDetectionService;
+    @Autowired protected TimingMessageService timingMessageService;
     @Autowired protected ObjectMapper objectMapper;
 
     @Value("${karttracker.timing.record-frames:false}")
@@ -333,7 +342,7 @@ public abstract class TimingWebSocketClient {
     private void processFeedResultForSession(
             FeedResult result, boolean historicalReplay, String expectedSessionId) {
         if (result == null || (result.laps().isEmpty() && result.pit().isEmpty()
-                && result.pitCounts().isEmpty())) return;
+                && result.pitCounts().isEmpty() && result.comments().isEmpty())) return;
 
         if (sessionId == null) return;
         Optional<RaceSession> activeSession = sessionRepository.findById(sessionId)
@@ -341,6 +350,10 @@ public abstract class TimingWebSocketClient {
         if (activeSession.isEmpty()) return;
         RaceSession session = activeSession.get();
         if (expectedSessionId != null && !expectedSessionId.equals(session.getId())) return;
+
+        if (!result.comments().isEmpty()) {
+            timingMessageService.ingest(session.getId(), session.getKartNumber(), result.comments());
+        }
 
         for (PitCountSignal signal : result.pitCounts()) {
             if (getSource() != Lap.TimingSource.APEX_TIMING
