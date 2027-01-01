@@ -11,6 +11,7 @@ import com.karttracker.service.PitStopService;
 import com.karttracker.service.PitLapDetectionService;
 import com.karttracker.service.SseEmitterService;
 import com.karttracker.service.TimingMessageService;
+import com.karttracker.service.FieldStateService;
 import com.karttracker.repository.AccountRepository;
 import com.karttracker.model.Account;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,7 @@ public class TimingController {
     private final RaceSessionRepository raceSessionRepository;
     private final AccountRepository accountRepository;
     private final TimingMessageService timingMessageService;
+    private final FieldStateService fieldStateService;
 
     /**
      * SSE stream: GET /api/timing/{sessionId}/stream
@@ -81,6 +83,16 @@ public class TimingController {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(timingMessageService.getMessages(sessionId));
+    }
+
+    @GetMapping("/{sessionId}/field")
+    public ResponseEntity<?> getFieldState(
+            @PathVariable String sessionId,
+            @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
+        if (!canReadSession(sessionId, accountId)) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(fieldStateService.getField(sessionId));
     }
 
     @PostMapping("/{sessionId}/messages/{messageId}/dismiss")

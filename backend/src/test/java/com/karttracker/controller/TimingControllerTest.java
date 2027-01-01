@@ -10,6 +10,7 @@ import com.karttracker.service.PitStopService;
 import com.karttracker.service.PitLapDetectionService;
 import com.karttracker.service.SseEmitterService;
 import com.karttracker.service.TimingMessageService;
+import com.karttracker.service.FieldStateService;
 import com.karttracker.repository.AccountRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,6 +59,9 @@ class TimingControllerTest {
     @Mock
     private TimingMessageService timingMessageService;
 
+    @Mock
+    private FieldStateService fieldStateService;
+
     @InjectMocks
     private TimingController timingController;
 
@@ -96,6 +100,20 @@ class TimingControllerTest {
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         verify(timingMessageService, never()).getMessages("session");
+    }
+
+    @Test
+    void fieldStateIsOnlyReturnedToAnAccountThatCanReadTheSession() {
+        when(raceSessionRepository.findByIdAndOwnerId("session", "owner"))
+                .thenReturn(Optional.of(com.karttracker.model.RaceSession.builder().id("session").build()));
+        when(fieldStateService.getField("session")).thenReturn(java.util.List.of());
+
+        var response = timingController.getFieldState("session", "owner");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        verify(fieldStateService).getField("session");
+        assertEquals(HttpStatus.NOT_FOUND,
+                timingController.getFieldState("session", "other-owner").getStatusCode());
     }
 
     @Test

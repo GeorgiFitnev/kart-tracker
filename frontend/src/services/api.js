@@ -41,6 +41,7 @@ export const TimingAPI = {
     request(`/timing/${sessionId}/messages/${messageId}/dismiss`, { method: 'POST' }),
   getLapComparison: (sessionId, top) =>
     request(`/timing/${sessionId}/comparison?top=${top}`),
+  getField: (sessionId) => request(`/timing/${sessionId}/field`),
   getAdjustedStandings: (sessionId) =>
     request(`/timing/${sessionId}/adjusted-standings`),
   getWeatherForecast: (latitude, longitude, options = {}) =>
@@ -145,6 +146,7 @@ export function createTimingStream(sessionId, handlers) {
 
   es.addEventListener('new-lap',   (e) => handlers.onLap?.(JSON.parse(e.data)))
   es.addEventListener('competitor-lap', (e) => handlers.onCompetitorLap?.(JSON.parse(e.data)))
+  es.addEventListener('field-state', (e) => handlers.onFieldState?.(JSON.parse(e.data)))
   es.addEventListener('pit-entry', (e) => handlers.onPitEntry?.(JSON.parse(e.data)))
   es.addEventListener('pit-exit',  (e) => handlers.onPitExit?.(JSON.parse(e.data)))
   es.addEventListener('pit-count', (e) => handlers.onPitCount?.(JSON.parse(e.data)))

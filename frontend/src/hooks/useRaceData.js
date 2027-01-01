@@ -6,6 +6,8 @@ import { dedupeLaps, mergeLaps } from '../utils/laps'
 export function useRaceData() {
   const [session, setSession]       = useState(null)
   const [laps, setLaps]             = useState([])
+  const [competitorLaps, setCompetitorLaps] = useState([])
+  const [fieldParticipants, setFieldParticipants] = useState([])
   const [pitStops, setPitStops]     = useState([])
   const [allPitStops, setAllPitStops] = useState([])
   const [kartPerformance, setKartPerformance] = useState([])
@@ -58,20 +60,26 @@ export function useRaceData() {
         LaneAPI.getQueue(),
       ])
       setSession(active)
+      setCompetitorLaps([])
+      setFieldParticipants([])
       setTimingMessages([])
       setLaneNames(configuredLanes)
       setKartPerformance(latestKartPerformance || [])
       setLaneKarts(availableKarts || [])
 
       if (active) {
-        const [lapsData, stopsData, allStopsData, setup, messages] = await Promise.all([
+        const [lapsData, competitorLapsData, participantsData, stopsData, allStopsData, setup, messages] = await Promise.all([
           TimingAPI.getLaps(active.id, active.kartNumber),
+          TimingAPI.getLaps(active.id),
+          TimingAPI.getField(active.id),
           PitAPI.getStops(active.id, active.kartNumber),
           PitAPI.getStops(active.id),
           RaceAPI.getSetup(active.id).catch(() => null),
           TimingAPI.getMessages(active.id),
         ])
         setLaps(dedupeLaps(lapsData || []))
+        setCompetitorLaps(dedupeLaps(competitorLapsData || []))
+        setFieldParticipants(participantsData || [])
         setPitStops(stopsData || [])
         setAllPitStops(allStopsData || [])
         setRaceSetup(setup)
@@ -198,7 +206,13 @@ export function useRaceData() {
           .catch(() => {})
       }
     },
-    onCompetitorLap: refreshLapComparison,
+    onCompetitorLap: lap => {
+      setCompetitorLaps(previous => mergeLaps(previous, lap))
+      refreshLapComparison()
+    },
+    onFieldState: data => {
+      if (data.sessionId === session?.id) setFieldParticipants(data.teams || [])
+    },
     onPitEntry: (data) => {
       if (session && data.kartNumber === session.kartNumber) setOpenPitStop(data)
       if (session) {
@@ -261,6 +275,8 @@ export function useRaceData() {
     })
     setSession(newSession)
     setLaps([])
+    setCompetitorLaps([])
+    setFieldParticipants([])
     setPitStops([])
     setAllPitStops([])
     setPitWindows([])
@@ -351,7 +367,7 @@ export function useRaceData() {
     : null
 
   return {
-    session, laps, pitStops, allPitStops, pitWindows, openPitStop, kartPerformance, laneKarts,
+    session, laps, competitorLaps, fieldParticipants, pitStops, allPitStops, pitWindows, openPitStop, kartPerformance, laneKarts,
     loading, error,
     // derived
     avgLapMs, bestLapMs, cleanLaps,

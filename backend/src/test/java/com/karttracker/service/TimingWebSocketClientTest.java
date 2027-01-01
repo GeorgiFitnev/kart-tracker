@@ -100,6 +100,25 @@ class TimingWebSocketClientTest {
     }
 
     @Test
+    void liveCompetitorLapsAreBroadcastWithoutCategoryMetadata() {
+        LapRepository laps = mock(LapRepository.class);
+        RaceSessionRepository sessions = mock(RaceSessionRepository.class);
+        SseEmitterService sse = mock(SseEmitterService.class);
+        TestClient client = client(laps, sessions, sse);
+        Lap competitorLap = incomingLap();
+        competitorLap.setKartNumber("52");
+        competitorLap.setCategoryColor(null);
+        when(laps.findBySessionIdAndKartNumberAndLapNumber("session", "52", 1))
+                .thenReturn(Optional.empty());
+        when(laps.save(any(Lap.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        client.laps = List.of(competitorLap);
+
+        client.emitPitSignals();
+
+        verify(sse).broadcastCompetitorLap(eq("session"), any(Lap.class));
+    }
+
+    @Test
     void liveTimingPitSignalsAreRecordedForCompetitorKarts() {
         LapRepository laps = mock(LapRepository.class);
         RaceSessionRepository sessions = mock(RaceSessionRepository.class);

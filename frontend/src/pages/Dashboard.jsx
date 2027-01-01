@@ -70,7 +70,7 @@ export function Dashboard() {
 
 function AuthenticatedDashboard({ account, onLogout, authError }) {
   const {
-    session, laps, pitStops, allPitStops, pitWindows, openPitStop, kartPerformance, laneKarts,
+    session, laps, competitorLaps, fieldParticipants, pitStops, allPitStops, pitWindows, openPitStop, kartPerformance, laneKarts,
     loading, error,
     avgLapMs, bestLapMs,
     startSession, finishSession, enterBox, exitBox, reload,
@@ -275,6 +275,9 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
             {tab === 'live' && (
               <LiveLapTicker
                 laps={laps}
+                competitorLaps={competitorLaps}
+                fieldParticipants={fieldParticipants}
+                ownKartNumber={session?.kartNumber}
                 pitStops={pitStops}
                 bestLapMs={bestLapMs}
                 avgLapMs={avgLapMs}
