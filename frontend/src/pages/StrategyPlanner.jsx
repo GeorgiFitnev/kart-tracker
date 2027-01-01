@@ -23,11 +23,11 @@ import {
   getWeatherAt,
   getWeatherConditionLabel,
   normalizeWeatherForecast,
-  OPEN_METEO_URL,
   parseVenueLocalDateTime,
 } from '../utils/weather'
 import { getEffectiveRaceStartTimestamp } from '../utils/timingMessages'
 import { WeatherIcon } from '../components/WeatherIcon'
+import { TimingAPI } from '../services/api'
 
 const WeatherLocationPicker = lazy(() =>
   import('../components/WeatherLocationPicker')
@@ -242,13 +242,6 @@ export function StrategyPlanner({
 
   useEffect(() => {
     const controller = new AbortController()
-    const url = new URL(OPEN_METEO_URL)
-    url.searchParams.set('latitude', forecastLocation.latitude)
-    url.searchParams.set('longitude', forecastLocation.longitude)
-    url.searchParams.set('hourly', 'precipitation_probability,precipitation,rain,weather_code')
-    url.searchParams.set('forecast_days', '16')
-    url.searchParams.set('timezone', 'auto')
-    url.searchParams.set('timeformat', 'unixtime')
     setWeatherState({
       status: 'loading',
       forecast: null,
@@ -258,11 +251,11 @@ export function StrategyPlanner({
     })
     setWeatherMessage('')
 
-    fetch(url, { signal: controller.signal })
-      .then(response => {
-        if (!response.ok) throw new Error(`Forecast request failed (${response.status}).`)
-        return response.json()
-      })
+    TimingAPI.getWeatherForecast(
+      forecastLocation.latitude,
+      forecastLocation.longitude,
+      { signal: controller.signal }
+    )
       .then(data => {
         if (typeof data?.timezone !== 'string' || !data.timezone) {
           throw new Error('The forecast response did not include the selected location timezone.')

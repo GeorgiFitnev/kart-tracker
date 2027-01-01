@@ -11,12 +11,19 @@ extracted.
 | --- | --- | --- |
 | Core API (`backend/`) | Accounts and authentication, sessions, timing feeds and laps, pit stops, lane queues, SSE, and the public REST API | `karttracker` |
 | Race Setup (`services/race-setup/`) | Race setup records and the bundled KEB 2025 blueprint | `karttracker_race_setup` |
+| Weather (`services/weather/`) | Open-Meteo forecast requests and provider response validation | Stateless |
 
 The frontend continues to call the core API. Its public `/api/races/blueprints` and
 `/api/sessions/{id}/setup` routes remain compatible; the core API checks session ownership before
 proxying setup reads and writes. The race-setup service is not published on a host port. Its
 `/internal/**` endpoints require the shared `RACE_SETUP_INTERNAL_TOKEN`; only `/internal/health` is
 unauthenticated for container health checks.
+
+Weather forecasts are requested through the authenticated core endpoint
+`/api/weather/forecast?latitude=...&longitude=...`, which proxies to the private Weather service.
+The service is stateless and requires `WEATHER_INTERNAL_TOKEN` for all internal endpoints except
+`/internal/health`; it retrieves hourly forecast data from Open-Meteo and reports upstream failures
+instead of returning a success-shaped empty forecast.
 
 Race, timing, and pit/lane functionality have **not** been extracted yet. Extract them as separate
 incremental slices, preserving the public API and moving each domain's data ownership only when its
@@ -36,7 +43,7 @@ makes deletion safe to retry.
 
 `RACE_SETUP_DB_PASSWORD` must be at least 32 hexadecimal characters because the schema initializer
 passes it through SQL. Generate a unique 64-character value with `openssl rand -hex 32`. Keep the
-internal token secret and set the same value for both the core API and race-setup service.
+internal tokens secret and set each same token value for the core API and its target service.
 
 ## Running and testing
 

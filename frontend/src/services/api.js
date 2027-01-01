@@ -43,6 +43,8 @@ export const TimingAPI = {
     request(`/timing/${sessionId}/comparison?top=${top}`),
   getAdjustedStandings: (sessionId) =>
     request(`/timing/${sessionId}/adjusted-standings`),
+  getWeatherForecast: (latitude, longitude, options = {}) =>
+    request(`/weather/forecast?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}`, options),
   updateAdjustedStandingsSettings: (sessionId, body) =>
     request(`/timing/${sessionId}/adjusted-standings/settings`, {
       method: 'PUT',

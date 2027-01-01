@@ -54,6 +54,19 @@ services:
       race-setup-schema-init:
         condition: service_completed_successfully
 
+  weather:
+    build:
+      context: ./services/weather
+    restart: unless-stopped
+    environment:
+      WEATHER_INTERNAL_TOKEN: ${WEATHER_INTERNAL_TOKEN:?Set WEATHER_INTERNAL_TOKEN in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8082/internal/health > /dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
   backend:
     build:
       context: ./backend
@@ -64,6 +77,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       RACE_SETUP_URL: http://race-setup:8081
       RACE_SETUP_INTERNAL_TOKEN: ${RACE_SETUP_INTERNAL_TOKEN:?Set RACE_SETUP_INTERNAL_TOKEN in .env}
+      WEATHER_SERVICE_URL: http://weather:8082
+      WEATHER_INTERNAL_TOKEN: ${WEATHER_INTERNAL_TOKEN:?Set WEATHER_INTERNAL_TOKEN in .env}
       KARTTRACKER_CORS_ALLOWEDORIGIN: http://localhost:8088
       KARTTRACKER_TIMING_RECORDFRAMES: ${RECORD_TIMING_FRAMES:-false}
       KARTTRACKER_TIMING_RECORDDIR: /app/data/frames
@@ -73,6 +88,8 @@ services:
       db:
         condition: service_healthy
       race-setup:
+        condition: service_healthy
+      weather:
         condition: service_healthy
 
   frontend:

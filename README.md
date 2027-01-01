@@ -33,7 +33,8 @@ karttracker/
 │       ├── repository/   JPA repos for each entity
 │       └── dto/          LapWindowDto, LapComparisonDto
 ├── services/
-│   └── race-setup/   Spring Boot service for race setup and blueprints
+│   ├── race-setup/   Spring Boot service for race setup and blueprints
+│   └── weather/      Spring Boot forecast gateway for Open-Meteo
 └── frontend/         React/Vite app
     └── src/
         ├── components/   SessionSetup, StatsBar, LiveLapTicker, LapComparison,
@@ -95,7 +96,7 @@ docker compose up --build -d
 ```
 
 Open `http://localhost:8088`. The frontend container serves the built site and proxies API and live SSE
-requests to the backend. MySQL is not published to the host; its data is stored in the `mysql-data`
+requests to the backend. The backend calls the private Weather service for forecasts. MySQL is not published to the host; its data is stored in the `mysql-data`
 volume. The backend API remains the public facade; the race-setup service is private to the Compose
 network. On startup, a schema initializer creates the service-owned database and copies existing
 setup rows once from the core database. See [the architecture and migration notes](docs/architecture.md).
@@ -231,6 +232,8 @@ The existing H2 file under `backend/data` is not deleted or imported automatical
 The core API also requires the race-setup service. Configure `RACE_SETUP_URL` and the matching
 `RACE_SETUP_INTERNAL_TOKEN` for both processes, and configure the service's `RACE_SETUP_DB_URL`,
 `RACE_SETUP_DB_USERNAME`, and `RACE_SETUP_DB_PASSWORD` for its separately provisioned database.
+Weather forecasts are proxied through `WEATHER_SERVICE_URL` and require the same
+`WEATHER_INTERNAL_TOKEN` in the core API and Weather service.
 See [the architecture and migration notes](docs/architecture.md) for the service's local setup.
 
 ### 5. Run the frontend without Docker
