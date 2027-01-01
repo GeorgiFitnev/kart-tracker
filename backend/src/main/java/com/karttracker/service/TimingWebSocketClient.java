@@ -446,7 +446,7 @@ public abstract class TimingWebSocketClient {
             if (session.getKartNumber().equals(saved.getKartNumber())) {
                 selectedKartLapChanged = true;
                 sseEmitterService.broadcastLap(session.getId(), saved);
-            } else if (saved.getCategoryColor() != null) {
+            } else {
                 sseEmitterService.broadcastCompetitorLap(session.getId(), saved);
             }
         }
@@ -467,6 +467,8 @@ public abstract class TimingWebSocketClient {
                         result.fieldParticipants(),
                         result.fullFieldSnapshot(),
                         Instant.now());
+                sseEmitterService.broadcastFieldState(
+                        session.getId(), fieldStateService.getField(session.getId()));
             }
 
             if (sseEmitterService != null

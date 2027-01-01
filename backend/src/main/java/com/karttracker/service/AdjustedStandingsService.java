@@ -3,12 +3,10 @@ package com.karttracker.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.karttracker.model.AdjustedStandingsSettings;
 import com.karttracker.model.PitStop;
-import com.karttracker.model.RaceSetup;
 import com.karttracker.model.RaceSession;
 import com.karttracker.repository.AdjustedStandingsSettingsRepository;
 import com.karttracker.repository.PitStopRepository;
 import com.karttracker.repository.RaceSessionRepository;
-import com.karttracker.repository.RaceSetupRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,9 +28,7 @@ public class AdjustedStandingsService {
 
     private final FieldStateService fieldStateService;
     private final RaceSessionRepository raceSessionRepository;
-    private final RaceSetupRepository raceSetupRepository;
-    private final RaceSetupService raceSetupService;
-    private final RaceBlueprintService raceBlueprintService;
+    private final RaceSetupClient raceSetupClient;
     private final AdjustedStandingsSettingsRepository settingsRepository;
     private final PitStopRepository pitStopRepository;
     private final SseEmitterService sseEmitterService;
@@ -43,7 +39,7 @@ public class AdjustedStandingsService {
                 .orElseThrow(() -> new IllegalArgumentException("Session was not found"));
         Instant observedAt = Instant.now();
         List<FieldStateService.FieldParticipant> field = fieldStateService.getField(sessionId);
-        RaceSetup setup = raceSetupRepository.findById(sessionId).orElse(null);
+        RaceSetupClient.SetupResponse setup = raceSetupClient.findSetup(sessionId);
         AdjustedStandingsSettings settings = settingsRepository.findById(sessionId)
                 .orElseGet(() -> defaultSettings(sessionId));
         List<Long> pitDurations = pitStopRepository.findBySessionIdOrderByEntryTimeAsc(sessionId).stream()
@@ -101,9 +97,9 @@ public class AdjustedStandingsService {
         return getStandings(sessionId);
     }
 
-    private Map<String, Integer> mandatoryStops(RaceSetup setup) {
+    private Map<String, Integer> mandatoryStops(RaceSetupClient.SetupResponse setup) {
         if (setup == null) return Map.of();
-        JsonNode overrides = raceSetupService.categoryOverrides(setup);
+        JsonNode overrides = setup.categoryOverrides();
         Map<String, Integer> result = new HashMap<>();
         for (String category : List.of("PRO", "GOLD", "SILVER")) {
             JsonNode mandatory = overrides.path(category).path("mandatoryStops");
@@ -114,10 +110,10 @@ public class AdjustedStandingsService {
         return Map.copyOf(result);
     }
 
-    private double trackMinimumPitCostSeconds(RaceSetup setup) {
-        String trackId = setup == null ? null : setup.getTrackId();
+    private double trackMinimumPitCostSeconds(RaceSetupClient.SetupResponse setup) {
+        String trackId = setup == null ? null : setup.trackId();
         if (trackId == null || trackId.isBlank()) return DEFAULT_TRACK_MINIMUM_SECONDS;
-        for (JsonNode track : raceBlueprintService.getDocument().path("tracks")) {
+        for (JsonNode track : setup.tracks()) {
             if (trackId.equals(track.path("id").asText())) {
                 return track.path("minPitSeconds").asInt(DEFAULT_TRACK_MINIMUM_SECONDS);
             }

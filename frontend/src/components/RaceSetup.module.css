@@ -57,13 +57,22 @@
   font-weight: 600;
 }
 
-.basicGrid select, .category input {
+.basicGrid select, .basicGrid input, .category input {
   min-height: 2.25rem;
   border: 1px solid var(--border-lit);
   border-radius: 4px;
   background: var(--bg-panel);
   color: var(--text-primary);
   padding: 0.45rem 0.55rem;
+}
+
+.note {
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
 }
 
 .category {

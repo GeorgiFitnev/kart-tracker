@@ -15,6 +15,7 @@ export function useSSE(sessionId, handlers) {
     const unsubscribe = createTimingStream(sessionId, {
       onLap:      (data) => handlersRef.current.onLap?.(data),
       onCompetitorLap: (data) => handlersRef.current.onCompetitorLap?.(data),
+      onFieldState: (data) => handlersRef.current.onFieldState?.(data),
       onPitEntry: (data) => handlersRef.current.onPitEntry?.(data),
       onPitExit:  (data) => handlersRef.current.onPitExit?.(data),
       onPitCount: (data) => handlersRef.current.onPitCount?.(data),

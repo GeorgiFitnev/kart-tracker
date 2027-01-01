@@ -63,6 +63,44 @@
   color: var(--amber);
 }
 
+.pitGrade {
+  border-radius: 3px;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.belowMinimum,
+.bad {
+  color: var(--red);
+  background: var(--red-dim);
+}
+
+.onTheEdge {
+  color: #60a5fa;
+  background: var(--blue-dim);
+}
+
+.perfect {
+  color: var(--green);
+  background: var(--green-dim);
+}
+
+.good {
+  color: #facc15;
+  background: rgba(250, 204, 21, 0.12);
+}
+
+.slow {
+  color: #fb923c;
+  background: rgba(249, 115, 22, 0.14);
+}
+
+.durationUnavailable {
+  color: var(--text-muted);
+  background: var(--bg-hover);
+}
+
 .wallTime {
   margin-left: auto;
   font-family: var(--font-mono);

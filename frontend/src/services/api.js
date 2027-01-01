@@ -41,8 +41,11 @@ export const TimingAPI = {
     request(`/timing/${sessionId}/messages/${messageId}/dismiss`, { method: 'POST' }),
   getLapComparison: (sessionId, top) =>
     request(`/timing/${sessionId}/comparison?top=${top}`),
+  getField: (sessionId) => request(`/timing/${sessionId}/field`),
   getAdjustedStandings: (sessionId) =>
     request(`/timing/${sessionId}/adjusted-standings`),
+  getWeatherForecast: (latitude, longitude, options = {}) =>
+    request(`/weather/forecast?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}`, options),
   updateAdjustedStandingsSettings: (sessionId, body) =>
     request(`/timing/${sessionId}/adjusted-standings/settings`, {
       method: 'PUT',
@@ -55,6 +58,25 @@ export const TimingAPI = {
     }),
   addManualLap: (body)     => request('/timing/manual-lap', { method: 'POST', body: JSON.stringify(body) }),
   getStatus:    ()         => request('/timing/status'),
+}
+
+export const StrategyAPI = {
+  validate: (plan, options = {}) =>
+    request('/strategy/validate', {
+      method: 'POST',
+      body: JSON.stringify({ plan }),
+      ...options,
+    }),
+  generate: (plan, forecast = null, raceLocation = null) =>
+    request('/strategy/generate', {
+      method: 'POST',
+      body: JSON.stringify({ plan, forecast, raceLocation }),
+    }),
+  adjustForWeather: (plan, forecast, raceLocation) =>
+    request('/strategy/adjust-weather', {
+      method: 'POST',
+      body: JSON.stringify({ plan, forecast, raceLocation }),
+    }),
 }
 
 // ── Pit Stops ─────────────────────────────────────────────────────────────
@@ -124,6 +146,7 @@ export function createTimingStream(sessionId, handlers) {
 
   es.addEventListener('new-lap',   (e) => handlers.onLap?.(JSON.parse(e.data)))
   es.addEventListener('competitor-lap', (e) => handlers.onCompetitorLap?.(JSON.parse(e.data)))
+  es.addEventListener('field-state', (e) => handlers.onFieldState?.(JSON.parse(e.data)))
   es.addEventListener('pit-entry', (e) => handlers.onPitEntry?.(JSON.parse(e.data)))
   es.addEventListener('pit-exit',  (e) => handlers.onPitExit?.(JSON.parse(e.data)))
   es.addEventListener('pit-count', (e) => handlers.onPitCount?.(JSON.parse(e.data)))

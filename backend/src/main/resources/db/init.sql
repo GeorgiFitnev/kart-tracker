@@ -172,3 +172,14 @@ CREATE TABLE IF NOT EXISTS adjusted_standings_settings (
     CONSTRAINT fk_adjusted_standings_settings_session FOREIGN KEY (session_id)
         REFERENCES race_sessions(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS race_setup_cleanup_outbox (
+    id VARCHAR(36) NOT NULL,
+    session_id VARCHAR(255) NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    processed_at DATETIME(6),
+    attempt_count INT NOT NULL DEFAULT 0,
+    last_error VARCHAR(1000),
+    PRIMARY KEY (id),
+    INDEX idx_race_setup_cleanup_pending (processed_at, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

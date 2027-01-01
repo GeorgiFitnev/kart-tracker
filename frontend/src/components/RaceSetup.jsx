@@ -52,23 +52,40 @@ export function RaceSetup({ setup, onSave }) {
 
   const durationOptions = [3, 4, 6, 7, 8, 12, 24]
   const tracks = setup.tracks ?? []
+  const isManual = setup.blueprintId !== 'keb-2025'
 
   return (
     <form className={styles.wrap} onSubmit={save}>
       <div className={styles.header}>
         <div>
-          <small>KEB 2025 blueprint</small>
+          <small>{isManual ? 'Manual setup' : 'KEB 2025 blueprint'}</small>
           <h2>Race setup</h2>
         </div>
         <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save setup'}</button>
       </div>
+      {isManual && (
+        <div className={styles.note}>
+          No KEB rules are prefilled. Set the duration, venue, and category limits for this race.
+        </div>
+      )}
 
       <div className={styles.basicGrid}>
         <label>
           <span>Race duration</span>
-          <select value={durationHours} onChange={event => setDurationHours(Number(event.target.value))}>
-            {durationOptions.map(hours => <option key={hours} value={hours}>{hours} hours</option>)}
-          </select>
+          {isManual ? (
+            <input
+              type="number"
+              min="1"
+              max="48"
+              value={durationHours}
+              onChange={event => setDurationHours(Number(event.target.value))}
+              required
+            />
+          ) : (
+            <select value={durationHours} onChange={event => setDurationHours(Number(event.target.value))}>
+              {durationOptions.map(hours => <option key={hours} value={hours}>{hours} hours</option>)}
+            </select>
+          )}
         </label>
         <label>
           <span>Track</span>

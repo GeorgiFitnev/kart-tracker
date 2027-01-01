@@ -13,7 +13,8 @@ the selected feed to provide category data.
 | Layer    | Technology                             |
 |----------|----------------------------------------|
 | Frontend | React 18 + Vite 5, Recharts           |
-| Backend  | Spring Boot 3.5, Java 17               |
+| Backend  | Spring Boot 3.5, Java 17 (core API + race-setup service) |
+| Services | Spring Boot Weather gateway + Node.js Strategy service |
 | Database | MySQL 8                                |
 | Live data | WebSocket (Spring client) → SSE push   |
 
@@ -32,6 +33,10 @@ karttracker/
 │       ├── model/        Lap, PitStop, RaceSession, LaneSetting
 │       ├── repository/   JPA repos for each entity
 │       └── dto/          LapWindowDto, LapComparisonDto
+├── services/
+│   ├── race-setup/   Spring Boot service for race setup and blueprints
+│   ├── weather/      Spring Boot forecast gateway for Open-Meteo
+│   └── strategy/     Node.js service for strategy generation and rules
 └── frontend/         React/Vite app
     └── src/
         ├── components/   SessionSetup, StatsBar, LiveLapTicker, LapComparison,
@@ -84,7 +89,8 @@ curl -X POST "http://localhost:8088/api/timing/replay?source=APEX_TIMING&file=ap
 ### 3. Run the full stack with Docker Compose
 
 Install Docker Desktop (or Docker Engine with the Compose plugin), copy `.env.example` to `.env`,
-and replace both placeholder passwords with strong values:
+replace all example credentials with strong values, and use a 64-character hexadecimal value for
+`RACE_SETUP_DB_PASSWORD` (for example, generate one with `openssl rand -hex 32`):
 
 ```powershell
 Copy-Item .env.example .env
@@ -92,9 +98,10 @@ docker compose up --build -d
 ```
 
 Open `http://localhost:8088`. The frontend container serves the built site and proxies API and live SSE
-requests to the backend. MySQL is not published to the host; its data is stored in the `mysql-data`
-volume. On first startup, MySQL initializes the schema from
-[`init.sql`](backend/src/main/resources/db/init.sql).
+requests to the backend. The backend calls the private Weather service for forecasts. MySQL is not published to the host; its data is stored in the `mysql-data`
+volume. The backend API remains the public facade; the race-setup service is private to the Compose
+network. On startup, a schema initializer creates the service-owned database and copies existing
+setup rows once from the core database. See [the architecture and migration notes](docs/architecture.md).
 
 Live timing connections are shared only when provider and resolved feed URL match. Each subscribed
 session receives parser output independently and is filtered by its own transponder.
@@ -103,10 +110,9 @@ Create an account or sign in before starting a race. Email addresses are unique,
 its own sessions, lane settings, and live timing feed; starting another race only ends that account's
 previous active race.
 
-Temporary passwordless login is enabled by default (`karttracker.auth.passwordless=true`). Any password
-(including an empty value) is accepted, and the first login creates the account. The email
-`karttraker@gmail.com` receives the `ADMIN` role; this is configurable with
-`karttracker.admin.email`. Set passwordless mode to `false` before relying on password authentication.
+Sign-in always verifies the BCrypt password for an existing account; public registration creates
+standard user accounts and cannot grant administrator privileges. To provision an administrator,
+use a trusted database operator to update the account role explicitly.
 
 Pit laps are reconciled from provider Pits sections where available. Manual lap flags remain
 authoritative; the legacy short/slow-lap heuristic is disabled by default and is only a fallback
@@ -119,12 +125,15 @@ lap penalties from raw lap progress. A time penalty is added to the next minimum
 with a countdown shown as guidance only—the app cannot control pit release. The planner uses the
 official start time from the comments feed when it is available.
 
-The Strategy & Weather planner uses the live race clock, lap basis, pit history, drivers, and
-championship setup. Forecasts can use the selected circuit or a custom map pin; the browser can
-also set the pin from GPS after permission is granted. Open-Meteo resolves the pinned location's
-timezone, and hourly weather conditions include icons. It does not maintain a kart roster or kart
-pace: the shortest planned stint is an editable technical floor at least as large as the rules
-minimum and two average-lap times.
+The separate Strategy and Weather screens use the live race clock, lap basis, pit history, drivers, and
+championship setup. KEB 2025 rules are used only for its designated Apex Timing page. Other timing
+pages use a manual race setup: add and edit stints yourself because automatic schedule generation
+and championship-rule validation are unavailable without verified rules. The planner still checks
+schedule duration and the known circuit minimum pit time, and weather suggestions can adjust a manual
+schedule. Strategy validation runs in the Strategy service; editable plans remain local to this
+browser. Forecasts can use the selected circuit or a custom map pin; the browser can also set the pin
+from GPS after permission is granted. Open-Meteo resolves the pinned location's timezone, and hourly
+weather conditions include icons. The planner does not maintain a kart roster or kart pace.
 
 Generation is deterministic and greedy: it starts from elapsed race time and remaining mandatory
 stops, allocates the longest legal stint first, keeps enough time and pits for the remaining stints,
@@ -224,6 +233,12 @@ mvn spring-boot:run   # requires Java 17, Maven 3.9+, and MySQL 8
 
 `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` can point to a local or managed MySQL instance.
 The existing H2 file under `backend/data` is not deleted or imported automatically.
+The core API also requires the race-setup service. Configure `RACE_SETUP_URL` and the matching
+`RACE_SETUP_INTERNAL_TOKEN` for both processes, and configure the service's `RACE_SETUP_DB_URL`,
+`RACE_SETUP_DB_USERNAME`, and `RACE_SETUP_DB_PASSWORD` for its separately provisioned database.
+Weather forecasts are proxied through `WEATHER_SERVICE_URL` and require the same
+`WEATHER_INTERNAL_TOKEN` in the core API and Weather service.
+See [the architecture and migration notes](docs/architecture.md) for the service's local setup.
 
 ### 5. Run the frontend without Docker
 

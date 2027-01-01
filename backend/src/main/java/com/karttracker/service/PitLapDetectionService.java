@@ -55,6 +55,7 @@ public class PitLapDetectionService {
 
         if (pitStopRepository == null) return;
         for (ApexStatisticsParser.PitRow row : pitRows) {
+            Long durationMs = ApexStatisticsParser.pitDurationMs(row);
             List<PitStop> existing = pitStopRepository
                     .findBySessionIdAndKartNumberOrderByEntryTimeAsc(sessionId, kartNumber);
             PitStop stop = existing.stream()
@@ -72,13 +73,17 @@ public class PitLapDetectionService {
                         .entryLapNumber(row.lapNumber())
                         .exitLapNumber(row.lapNumber())
                         .entryTime(pitAt)
-                        .exitTime(pitAt)
+                        .exitTime(durationMs == null ? pitAt : pitAt.plusMillis(durationMs))
                         .notes("Detected from timing Pits section")
                         .build();
             } else if (stop.getExitTime() == null
                     && "Detected from timing Pits section".equals(stop.getNotes())) {
                 stop.setExitLapNumber(row.lapNumber());
-                stop.setExitTime(stop.getEntryTime());
+                stop.setExitTime(stop.getEntryTime().plusMillis(durationMs == null ? 0 : durationMs));
+            } else if ("Detected from timing Pits section".equals(stop.getNotes())
+                    && durationMs != null
+                    && (stop.getBoxDurationMs() == null || stop.getBoxDurationMs() <= 0)) {
+                stop.setExitTime(stop.getEntryTime().plusMillis(durationMs));
             }
             pitStopRepository.save(stop);
         }

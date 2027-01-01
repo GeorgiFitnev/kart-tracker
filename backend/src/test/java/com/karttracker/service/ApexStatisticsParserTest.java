@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ApexStatisticsParserTest {
 
@@ -26,7 +27,7 @@ class ApexStatisticsParserTest {
     void parsesProviderPitRowsAndRetainsRawColumns() {
         String response = """
                 Pits
-                1|54|00:59:09|00:59:09|Fake Driver|3:00.825
+                1|54|00:59:09|01:01:24|Fake Driver|3:00.825
                 """;
         List<ApexStatisticsParser.PitRow> rows =
                 ApexStatisticsParser.parsePitRows(response, "95480");
@@ -35,7 +36,19 @@ class ApexStatisticsParserTest {
         assertEquals(54, rows.get(0).lapNumber());
         assertEquals("Fake Driver", rows.get(0).driverName());
         assertEquals(180_825L, rows.get(0).lapTimeMs());
-        assertEquals(List.of("1", "54", "00:59:09", "00:59:09", "Fake Driver", "3:00.825"),
+        assertEquals(List.of("1", "54", "00:59:09", "01:01:24", "Fake Driver", "3:00.825"),
                 rows.get(0).rawColumns());
+        assertEquals(135_000L, ApexStatisticsParser.pitDurationMs(rows.get(0)));
+    }
+
+    @Test
+    void doesNotInventHistoricalDurationWhenProviderClocksAreEqualOrInvalid() {
+        var equalClock = new ApexStatisticsParser.PitRow(
+                1, 54, List.of(), "00:59:09", "00:59:09", "Driver", 180_000L);
+        var invalidClock = new ApexStatisticsParser.PitRow(
+                2, 60, List.of(), "", "01:01:24", "Driver", 180_000L);
+
+        assertNull(ApexStatisticsParser.pitDurationMs(equalClock));
+        assertNull(ApexStatisticsParser.pitDurationMs(invalidClock));
     }
 }

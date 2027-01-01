@@ -41,6 +41,11 @@ class SseEmitterServiceTest {
                 .build();
 
         assertDoesNotThrow(() -> sseEmitterService.broadcastLap("session", lap));
+        assertDoesNotThrow(() -> sseEmitterService.broadcastCompetitorLap("session", lap));
+        assertDoesNotThrow(() -> sseEmitterService.broadcastFieldState(
+                "session",
+                List.of(new FieldStateService.FieldParticipant(
+                        "8", "Team 8", null, "no8", 1, 0, false, null, List.of()))));
         assertDoesNotThrow(() -> sseEmitterService.broadcastPitEntry("session", pitStop));
     }
 

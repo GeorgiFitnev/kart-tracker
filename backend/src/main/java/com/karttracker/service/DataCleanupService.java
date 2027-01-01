@@ -21,7 +21,7 @@ public class DataCleanupService {
     private final LapRepository lapRepository;
     private final PitStopRepository pitStopRepository;
     private final LaneKartRepository laneKartRepository;
-    private final RaceSetupRepository raceSetupRepository;
+    private final RaceSetupCleanupOutboxService raceSetupCleanupOutboxService;
     private final RaceSessionRepository raceSessionRepository;
     private final Clock clock;
 
@@ -35,19 +35,21 @@ public class DataCleanupService {
 
     @Autowired
     public DataCleanupService(LapRepository lapRepository, PitStopRepository pitStopRepository,
-                              LaneKartRepository laneKartRepository, RaceSetupRepository raceSetupRepository,
+                              LaneKartRepository laneKartRepository,
+                              RaceSetupCleanupOutboxService raceSetupCleanupOutboxService,
                               RaceSessionRepository raceSessionRepository) {
-        this(lapRepository, pitStopRepository, laneKartRepository, raceSetupRepository,
+        this(lapRepository, pitStopRepository, laneKartRepository, raceSetupCleanupOutboxService,
                 raceSessionRepository, Clock.systemUTC());
     }
 
     public DataCleanupService(LapRepository lapRepository, PitStopRepository pitStopRepository,
-                              LaneKartRepository laneKartRepository, RaceSetupRepository raceSetupRepository,
+                              LaneKartRepository laneKartRepository,
+                              RaceSetupCleanupOutboxService raceSetupCleanupOutboxService,
                               RaceSessionRepository raceSessionRepository, Clock clock) {
         this.lapRepository = lapRepository;
         this.pitStopRepository = pitStopRepository;
         this.laneKartRepository = laneKartRepository;
-        this.raceSetupRepository = raceSetupRepository;
+        this.raceSetupCleanupOutboxService = raceSetupCleanupOutboxService;
         this.raceSessionRepository = raceSessionRepository;
         this.clock = clock;
     }
@@ -76,7 +78,7 @@ public class DataCleanupService {
                 pitStopRepository.findBySessionIdOrderByEntryTimeAsc(s.getId()).forEach(pitStopRepository::delete);
                 laneKartRepository.findBySessionIdAndAvailableTrueOrderByLaneNameAscQueuedAtAscIdAsc(s.getId()).forEach(laneKartRepository::delete);
                 laneKartRepository.findBySessionIdAndInBoxTrueOrderByLaneNameAscQueuedAtAscIdAsc(s.getId()).forEach(laneKartRepository::delete);
-                raceSetupRepository.findById(s.getId()).ifPresent(raceSetupRepository::delete);
+                raceSetupCleanupOutboxService.enqueue(s.getId());
                 raceSessionRepository.delete(s);
             }
             lastRun = Instant.now(clock);

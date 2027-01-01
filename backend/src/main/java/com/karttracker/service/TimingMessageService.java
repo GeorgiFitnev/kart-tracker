@@ -2,10 +2,8 @@ package com.karttracker.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.karttracker.model.RaceSession;
-import com.karttracker.model.RaceSetup;
 import com.karttracker.model.TimingMessage;
 import com.karttracker.repository.RaceSessionRepository;
-import com.karttracker.repository.RaceSetupRepository;
 import com.karttracker.repository.TimingMessageRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -44,8 +42,7 @@ public class TimingMessageService {
 
     private final TimingMessageRepository messageRepository;
     private final RaceSessionRepository sessionRepository;
-    private final RaceSetupRepository raceSetupRepository;
-    private final RaceBlueprintService raceBlueprintService;
+    private final RaceSetupClient raceSetupClient;
     private final SseEmitterService sseEmitterService;
 
     @Transactional(readOnly = true)
@@ -139,10 +136,10 @@ public class TimingMessageService {
     }
 
     private int minimumPitSeconds(String sessionId) {
-        Optional<RaceSetup> setup = raceSetupRepository.findById(sessionId);
-        String trackId = setup.map(RaceSetup::getTrackId).orElse(null);
+        RaceSetupClient.SetupResponse setup = raceSetupClient.findSetup(sessionId);
+        String trackId = setup == null ? null : setup.trackId();
         if (trackId == null || trackId.isBlank()) return 135;
-        for (JsonNode track : raceBlueprintService.getDocument().path("tracks")) {
+        for (JsonNode track : setup.tracks()) {
             if (trackId.equals(track.path("id").asText())) {
                 return track.path("minPitSeconds").asInt(135);
             }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.karttracker.model.Lap;
 import com.karttracker.model.PitStop;
 import com.karttracker.model.TimingMessage;
+import com.karttracker.service.FieldStateService.FieldParticipant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -103,10 +104,30 @@ public class SseEmitterService {
     }
 
     public void broadcastCompetitorLap(String sessionId, Lap lap) {
-        broadcast(sessionId, "competitor-lap", Map.of(
-                "kartNumber", lap.getKartNumber(),
-                "categoryColor", lap.getCategoryColor()
-        ));
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("id", lap.getId());
+        payload.put("kartNumber", lap.getKartNumber());
+        payload.put("lapNumber", lap.getLapNumber());
+        payload.put("lapTimeMs", lap.getLapTimeMs());
+        payload.put("source", lap.getSource().name());
+        payload.put("pitLap", lap.isPitLap());
+        payload.put("timestamp", lap.getTimestamp().toEpochMilli());
+        if (lap.getCategoryColor() != null) {
+            payload.put("categoryColor", lap.getCategoryColor());
+        }
+        broadcast(sessionId, "competitor-lap", payload);
+    }
+
+    public void broadcastFieldState(String sessionId, List<FieldParticipant> participants) {
+        List<FieldTeam> teams = participants.stream()
+                .map(participant -> new FieldTeam(
+                        participant.transponder(),
+                        participant.teamName(),
+                        participant.category()))
+                .toList();
+        broadcast(sessionId, "field-state", Map.of(
+                "sessionId", sessionId,
+                "teams", teams));
     }
 
     public void broadcastPitEntry(String sessionId, PitStop pitStop) {
@@ -208,4 +229,6 @@ public class SseEmitterService {
         private long lastSentNanos;
         private ScheduledFuture<?> pending;
     }
+
+    public record FieldTeam(String transponder, String teamName, String category) { }
 }

@@ -12,7 +12,7 @@ import {
   getScheduleRows,
   TRACKS,
   validateStrategy,
-} from './strategy.js'
+} from '../../../services/strategy/src/strategyEngine.js'
 import {
   getWeatherAt,
   getWeatherCondition,
@@ -49,6 +49,57 @@ test('generates a race-length plan within stint and stop rules', () => {
   assert.ok(plan.stints.every(stint => stint.durationMinutes <= 40))
   assert.equal(plan.stints[0].durationMinutes, 40)
   assert.ok(plan.stints[0].durationMinutes > plan.stints.at(-1).durationMinutes)
+})
+
+test('manual setups do not apply KEB championship restrictions', () => {
+  const plan = makePlan({
+    blueprintId: 'manual',
+    durationHours: 5,
+    category: 'CUSTOM',
+    directionRestartMinutes: null,
+    drivers: [{ id: 'd1', name: 'Alex' }],
+    stints: [
+      { id: 's1', driverId: 'd1', durationMinutes: 120 },
+      { id: 's2', driverId: 'd1', durationMinutes: 100 },
+      { id: 's3', driverId: 'd1', durationMinutes: 75.5 },
+    ],
+  })
+
+  const result = validateStrategy(plan)
+
+  assert.deepEqual(result.errors, [])
+  assert.equal(result.requiredStops, 0)
+  assert.deepEqual(result.driverLimits, { minimum: 0, maximum: 0 })
+  assert.equal(result.rules.maxStint, 300)
+  assert.throws(
+    () => generateStrategy(plan),
+    /Automatic generation is unavailable without championship rules/
+  )
+})
+
+test('weather adjustments remain available for a manually entered schedule', () => {
+  const plan = makePlan({
+    blueprintId: 'manual',
+    durationHours: 5,
+    category: 'CUSTOM',
+    directionRestartMinutes: null,
+    raceStartLocal: '2026-04-04T08:12',
+    drivers: [{ id: 'd1', name: 'Alex' }],
+    stints: [
+      { id: 's1', driverId: 'd1', durationMinutes: 120 },
+      { id: 's2', driverId: 'd1', durationMinutes: 100 },
+      { id: 's3', driverId: 'd1', durationMinutes: 75.5 },
+    ],
+  })
+  const pitMinutes = TRACKS.find(track => track.id === plan.trackId).minPitSeconds / 60
+  const boundary = getScheduleRows(plan.stints, pitMinutes)[0].pitEntryMinutes
+  const raceStart = parseVenueLocalDateTime(plan.raceStartLocal, 'Europe/Sofia')
+  const wetHour = Math.round((raceStart + (boundary + 10) * 60_000) / 3_600_000) * 3_600_000
+
+  const result = applyRainAwareStrategy(plan, makeForecast(raceStart, [wetHour]))
+
+  assert.ok(result.adjustments.length > 0)
+  assert.deepEqual(validateStrategy({ ...plan, stints: result.stints }).errors, [])
 })
 
 test('regenerates only remaining mandatory stops from current race progress', () => {
