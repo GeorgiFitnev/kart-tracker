@@ -1,6 +1,7 @@
 # Assumptions
 
 - Public registration requires a password and always creates a standard user account. Administrator roles are provisioned out-of-band by a trusted operator.
+- Manual race setups do not assume KEB championship restrictions. Stints are entered by the user and validation is limited to schedule duration and the selected circuit's minimum pit time.
 - Pit-lap fallback heuristics are disabled by default. When enabled, the provider pit rows remain authoritative and the heuristic only applies to sessions/providers that supply no pit data.
 - Apex Pits parsing accepts the documented pipe/line-oriented Statistics shape and preserves every parsed column; no live Los Santos capture was available in this workspace, so the test fixture is synthetic and must be replaced with a redacted real response before production tuning.
 - Feed connections are grouped by provider plus normalized feed URL. Reconnect and close decisions operate on the connection subscription set; session transponder filtering remains session-local.

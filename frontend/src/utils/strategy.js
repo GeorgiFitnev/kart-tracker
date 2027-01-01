@@ -10,5 +10,8 @@ export {
   estimateStintLaps,
   getFirstStintLimit,
   getDriverTimeLimits,
+  getPlanRules,
+  getPlanFirstStintLimit,
+  getPlanDriverTimeLimits,
   formatClock,
 } from '../../../services/strategy/src/strategyEngine.js'

@@ -7,8 +7,9 @@ import {
   TRACKS,
   estimateStintLaps,
   formatClock,
-  getDriverTimeLimits,
-  getFirstStintLimit,
+  getPlanDriverTimeLimits,
+  getPlanFirstStintLimit,
+  getPlanRules,
   isPlanOutdated,
   shouldRegeneratePit,
 } from '../utils/strategy'
@@ -36,6 +37,7 @@ const LEGACY_STORAGE_KEY = 'karttracker.pit-strategy.v1'
 function createDefaultPlan(timeZone = TRACKS[0].timeZone, raceSetup = null) {
   return {
     durationHours: raceSetup?.durationHours ?? 6,
+    blueprintId: raceSetup?.blueprintId ?? 'manual',
     category: 'PRO',
     trackId: raceSetup?.trackId ?? 'haskovo',
     weatherLocation: null,
@@ -121,6 +123,7 @@ function createId(prefix) {
 function settingsFor(plan) {
   return {
     durationHours: Number(plan.durationHours),
+    blueprintId: plan.blueprintId,
     category: plan.category,
     trackId: plan.trackId,
     raceStartLocal: plan.raceStartLocal,
@@ -137,20 +140,21 @@ function sameSettings(a, b) {
 function emptyValidation(plan) {
   const durationHours = Number(plan.durationHours)
   const track = TRACKS.find(item => item.id === plan.trackId) ?? TRACKS[0]
+  const rules = getPlanRules(plan) ?? RACE_RULES[6]
   return {
     errors: [],
     warnings: [],
     rows: [],
     driverTotals: new Map(),
-    driverLimits: getDriverTimeLimits(
-      durationHours,
+    driverLimits: getPlanDriverTimeLimits(
+      plan,
       plan.drivers.filter(driver => driver.name.trim()).length),
     pitMinutes: track.minPitSeconds / 60,
     scheduledMinutes: 0,
     raceMinutes: durationHours * 60,
     requiredStops: 0,
-    firstStintMax: getFirstStintLimit(durationHours, plan.category),
-    rules: RACE_RULES[durationHours] ?? RACE_RULES[6],
+    firstStintMax: getPlanFirstStintLimit(plan),
+    rules,
     track,
   }
 }
@@ -184,7 +188,12 @@ export function StrategyPlanner({
   const [undoSnapshot, setUndoSnapshot] = useState(null)
   const [regenerationSummary, setRegenerationSummary] = useState('')
   const durationHours = Number(plan.durationHours)
-  const rules = RACE_RULES[durationHours] ?? RACE_RULES[6]
+  const strategySetup = {
+    ...plan,
+    blueprintId: raceSetup?.blueprintId ?? plan.blueprintId,
+  }
+  const manualSetup = strategySetup.blueprintId === 'manual'
+  const rules = getPlanRules(strategySetup) ?? RACE_RULES[6]
   const track = TRACKS.find(item => item.id === plan.trackId) ?? TRACKS[0]
   const customWeatherLocation = isValidWeatherLocation(plan.weatherLocation)
     ? plan.weatherLocation
@@ -229,8 +238,10 @@ export function StrategyPlanner({
       ...current,
       durationHours: raceSetup.durationHours ?? current.durationHours,
       trackId: raceSetup.trackId ?? current.trackId,
+      blueprintId: raceSetup.blueprintId ?? current.blueprintId,
+      autoRegenerate: raceSetup.blueprintId === 'manual' ? false : current.autoRegenerate,
     }))
-  }, [raceSetup?.durationHours, raceSetup?.trackId])
+  }, [raceSetup?.blueprintId, raceSetup?.durationHours, raceSetup?.trackId])
 
   useEffect(() => {
     if (!Number.isFinite(sessionStartedAt) || !raceSession?.id) return
@@ -331,9 +342,11 @@ export function StrategyPlanner({
     return () => controller.abort()
   }, [forecastLocationKey, forecastLocation.latitude, forecastLocation.longitude, weatherReload])
 
-  const firstStintLimit = getFirstStintLimit(durationHours, plan.category)
-  const driverLimits = getDriverTimeLimits(durationHours, plan.drivers.filter(driver => driver.name.trim()).length)
-  const generatedSettings = settingsFor(plan)
+  const firstStintLimit = getPlanFirstStintLimit(strategySetup)
+  const driverLimits = getPlanDriverTimeLimits(
+    strategySetup,
+    plan.drivers.filter(driver => driver.name.trim()).length)
+  const generatedSettings = settingsFor(strategySetup)
   const planNeedsRefresh = plan.stints.length > 0
     && !sameSettings(plan.generatedSettings, generatedSettings)
   const planOutdated = isPlanOutdated(plan, raceState)
@@ -413,6 +426,7 @@ export function StrategyPlanner({
   }
 
   useEffect(() => {
+    if (raceSetup?.blueprintId === 'manual') return
     if (!plan.generatedSettings) return
     const recordedStopIds = new Set(racePitStops.map(stop => stop.id).filter(id => id != null))
     if (openPitStop?.id != null) recordedStopIds.add(openPitStop.id)
@@ -440,7 +454,7 @@ export function StrategyPlanner({
     return () => {
       if (pitDebounceRef.current) window.clearTimeout(pitDebounceRef.current)
     }
-  }, [openPitStop?.id, plan.generatedSettings, plan.autoRegenerate, racePitStops, raceSession?.id])
+  }, [openPitStop?.id, plan.generatedSettings, plan.autoRegenerate, racePitStops, raceSession?.id, raceSetup?.blueprintId])
 
   async function adjustCurrentPlanForRain() {
     if (validation.errors.length > 0) {
@@ -535,16 +549,16 @@ export function StrategyPlanner({
         <div className={styles.cardHeading}>
           <div>
             <div className={styles.sectionKicker}>01 / RACE SETUP</div>
-            <h2 id="race-setup-heading">Championship limits</h2>
+            <h2 id="race-setup-heading">{manualSetup ? 'Manual race setup' : 'Championship limits'}</h2>
           </div>
-          <a
+          {!manualSetup && <a
             className={styles.ruleVersion}
             href="https://docs.google.com/document/d/1kciMy0KYNTXv14EnyTMGL0Z7BLsp-JZc8kDVlkvAK78/edit?tab=t.0#heading=h.8j41yiue3vox"
             target="_blank"
             rel="noreferrer"
           >
             2025 regulation · Version 3 ↗
-          </a>
+          </a>}
         </div>
 
         <div className={styles.setupGrid}>
@@ -554,7 +568,7 @@ export function StrategyPlanner({
               value={durationHours}
               onChange={event => updatePlan('durationHours', Number(event.target.value))}
             >
-              {Object.keys(RACE_RULES).map(hours => (
+              {(manualSetup ? Array.from({ length: 48 }, (_, index) => index + 1) : Object.keys(RACE_RULES)).map(hours => (
                 <option key={hours} value={hours}>{hours} hours</option>
               ))}
             </select>
@@ -567,14 +581,14 @@ export function StrategyPlanner({
               onChange={event => updatePlan('raceStartLocal', event.target.value)}
             />
           </label>
-          <label className={styles.field}>
+          {!manualSetup && <label className={styles.field}>
             <span>Category</span>
             <select value={plan.category} onChange={event => updatePlan('category', event.target.value)}>
               <option value="PRO">PRO</option>
               <option value="GOLD">GOLD</option>
               <option value="SILVER">SILVER</option>
             </select>
-          </label>
+          </label>}
           <label className={styles.field}>
             <span>Circuit</span>
             <select value={plan.trackId} onChange={event => updatePlan('trackId', event.target.value)}>
@@ -594,7 +608,7 @@ export function StrategyPlanner({
               onChange={event => updatePlan('shortestStintMinutes', event.target.value)}
             />
           </label>
-          <label className={styles.field}>
+          {!manualSetup && <label className={styles.field}>
             <span>Expected direction-change restart <small>elapsed race time</small></span>
             <input
               type="time"
@@ -607,22 +621,32 @@ export function StrategyPlanner({
                 }
               }}
             />
-          </label>
+          </label>}
         </div>
 
         <div className={styles.ruleTiles}>
-          <RuleTile label="Max stint" value={`${rules.maxStint} min`} />
-          <RuleTile label="First stint cap" value={`${firstStintLimit} min`} />
-          <RuleTile
-            label="Stops remaining"
-            value={Math.max(0, rules.requiredChanges[plan.category] - completedStopCount)}
-          />
+          {manualSetup ? (
+            <>
+              <RuleTile label="Championship limits" value="Not configured" />
+              <RuleTile label="Mandatory stops" value="Not specified" />
+            </>
+          ) : (
+            <>
+              <RuleTile label="Max stint" value={`${rules.maxStint} min`} />
+              <RuleTile label="First stint cap" value={`${firstStintLimit} min`} />
+              <RuleTile
+                label="Stops remaining"
+                value={Math.max(0, rules.requiredChanges[plan.category] - completedStopCount)}
+              />
+            </>
+          )}
           <RuleTile label="Minimum pit time" value={formatClock(track.minPitSeconds / 60)} />
-          <RuleTile label="Official stint minimum" value={rules.officialMinStint ? `${rules.officialMinStint} min` : 'None'} />
+          {!manualSetup && <RuleTile label="Official stint minimum" value={rules.officialMinStint ? `${rules.officialMinStint} min` : 'None'} />}
         </div>
         <p className={styles.ruleNote}>
-          Pit entry is closed during the first and final {rules.pitClosureMinutes} minutes, and around the direction change.
-          Confirm the actual restart time with race control; it can move during the event.
+          {manualSetup
+            ? 'No championship rules are loaded for this timing page. Add and edit your own stint schedule; only the circuit minimum pit time is known.'
+            : `Pit entry is closed during the first and final ${rules.pitClosureMinutes} minutes, and around the direction change. Confirm the actual restart time with race control; it can move during the event.`}
         </p>
       </section>
       )}
@@ -716,13 +740,13 @@ export function StrategyPlanner({
           <div className={styles.cardHeading}>
             <div>
               <div className={styles.sectionKicker}>02 / LINEUP</div>
-              <h2 id="drivers-heading">Drivers <span>{plan.drivers.length}/{rules.maxDrivers} max</span></h2>
+              <h2 id="drivers-heading">Drivers <span>{manualSetup ? plan.drivers.length : `${plan.drivers.length}/${rules.maxDrivers} max`}</span></h2>
             </div>
             <button
               className={styles.smallButton}
               type="button"
               onClick={() => updatePlan('drivers', [...plan.drivers, { id: createId('driver'), name: '' }])}
-              disabled={plan.drivers.length >= rules.maxDrivers}
+              disabled={!manualSetup && plan.drivers.length >= rules.maxDrivers}
             >
               + Add driver
             </button>
@@ -750,9 +774,13 @@ export function StrategyPlanner({
             </div>
           )}
           <p className={styles.helperText}>
-            {driverLimits.minimum > 0 && `Minimum ${driverLimits.minimum} min each. `}
-            {driverLimits.maximum > 0 && `Maximum ${driverLimits.maximum} min each. `}
-            PRO/GOLD allow two consecutive stints; SILVER changes driver every stop.
+            {manualSetup
+              ? 'No championship driver rotation or total-time limits are loaded for this manual setup.'
+              : <>
+                  {driverLimits.minimum > 0 && `Minimum ${driverLimits.minimum} min each. `}
+                  {driverLimits.maximum > 0 && `Maximum ${driverLimits.maximum} min each. `}
+                  PRO/GOLD allow two consecutive stints; SILVER changes driver every stop.
+                </>}
           </p>
         </section>
 
@@ -768,8 +796,9 @@ export function StrategyPlanner({
             <label className={styles.field}>
               <input
                 type="checkbox"
-                checked={plan.autoRegenerate !== false}
+                checked={!manualSetup && plan.autoRegenerate !== false}
                 onChange={event => updatePlan('autoRegenerate', event.target.checked)}
+                disabled={manualSetup}
               />
               <span>Regenerate automatically at every pit in</span>
             </label>
@@ -783,15 +812,19 @@ export function StrategyPlanner({
             >
               + Add stint
             </button>
-            <button className={styles.generateButton} type="button" onClick={createStrategy}>
+            <button className={styles.generateButton} type="button" onClick={createStrategy} disabled={manualSetup}>
               Generate strategy
             </button>
           </div>
         </div>
 
         <div className={styles.strategyHint}>
-          <strong>Greedy strategy:</strong> maximize early legal stints, then schedule the remaining mandatory stops before the finish.
-          Every stop still has to meet the circuit minimum and closed-pit rules.
+          {manualSetup
+            ? 'Automatic scheduling is disabled because no verified championship rules are available. Add and edit stints manually; weather suggestions can still adjust your schedule.'
+            : <>
+                <strong>Greedy strategy:</strong> maximize early legal stints, then schedule the remaining mandatory stops before the finish.
+                Every stop still has to meet the circuit minimum and closed-pit rules.
+              </>}
           {plan.raceProgress && (
             <span> Generated from {formatClock(plan.raceProgress.elapsedMinutes)} elapsed with {plan.raceProgress.pitStopsCompleted} stops counted.</span>
           )}
