@@ -59,6 +59,25 @@ export const TimingAPI = {
   getStatus:    ()         => request('/timing/status'),
 }
 
+export const StrategyAPI = {
+  validate: (plan, options = {}) =>
+    request('/strategy/validate', {
+      method: 'POST',
+      body: JSON.stringify({ plan }),
+      ...options,
+    }),
+  generate: (plan, forecast = null, raceLocation = null) =>
+    request('/strategy/generate', {
+      method: 'POST',
+      body: JSON.stringify({ plan, forecast, raceLocation }),
+    }),
+  adjustForWeather: (plan, forecast, raceLocation) =>
+    request('/strategy/adjust-weather', {
+      method: 'POST',
+      body: JSON.stringify({ plan, forecast, raceLocation }),
+    }),
+}
+
 // ── Pit Stops ─────────────────────────────────────────────────────────────
 
 export const PitAPI = {

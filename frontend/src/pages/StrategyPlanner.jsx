@@ -1,19 +1,16 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import styles from './StrategyPlanner.module.css'
 import {
-  applyRainAwareStrategy,
   buildRaceState,
   buildRaceProgress,
   RACE_RULES,
   TRACKS,
   estimateStintLaps,
   formatClock,
-  generateStrategy,
   getDriverTimeLimits,
   getFirstStintLimit,
   isPlanOutdated,
   shouldRegeneratePit,
-  validateStrategy,
 } from '../utils/strategy'
 import {
   formatVenueDateTimeLocal,
@@ -27,7 +24,7 @@ import {
 } from '../utils/weather'
 import { getEffectiveRaceStartTimestamp } from '../utils/timingMessages'
 import { WeatherIcon } from '../components/WeatherIcon'
-import { TimingAPI } from '../services/api'
+import { StrategyAPI, TimingAPI } from '../services/api'
 
 const WeatherLocationPicker = lazy(() =>
   import('../components/WeatherLocationPicker')
@@ -137,6 +134,27 @@ function sameSettings(a, b) {
   return a && b && JSON.stringify(a) === JSON.stringify(b)
 }
 
+function emptyValidation(plan) {
+  const durationHours = Number(plan.durationHours)
+  const track = TRACKS.find(item => item.id === plan.trackId) ?? TRACKS[0]
+  return {
+    errors: [],
+    warnings: [],
+    rows: [],
+    driverTotals: new Map(),
+    driverLimits: getDriverTimeLimits(
+      durationHours,
+      plan.drivers.filter(driver => driver.name.trim()).length),
+    pitMinutes: track.minPitSeconds / 60,
+    scheduledMinutes: 0,
+    raceMinutes: durationHours * 60,
+    requiredStops: 0,
+    firstStintMax: getFirstStintLimit(durationHours, plan.category),
+    rules: RACE_RULES[durationHours] ?? RACE_RULES[6],
+    track,
+  }
+}
+
 export function StrategyPlanner({
   view = 'strategy',
   raceLocation = null,
@@ -150,6 +168,9 @@ export function StrategyPlanner({
   const [loaded] = useState(() =>
     loadSavedPlan(raceLocation?.timeZone ?? TRACKS[0].timeZone, raceSetup))
   const [plan, setPlan] = useState(loaded.plan)
+  const [validation, setValidation] = useState(() => emptyValidation(loaded.plan))
+  const [validationError, setValidationError] = useState('')
+  const [validationPending, setValidationPending] = useState(false)
   const [loadWarning] = useState(loaded.warning)
   const [saveStatus, setSaveStatus] = useState('Saving in this browser…')
   const [generationError, setGenerationError] = useState('')
@@ -242,6 +263,33 @@ export function StrategyPlanner({
 
   useEffect(() => {
     const controller = new AbortController()
+    const timeout = window.setTimeout(() => {
+      setValidationPending(true)
+      StrategyAPI.validate(plan, { signal: controller.signal })
+        .then(result => {
+          setValidation({
+            ...result,
+            driverTotals: new Map(Object.entries(result.driverTotals ?? {})
+              .map(([id, minutes]) => [id, Number(minutes)])),
+          })
+          setValidationError('')
+        })
+        .catch(error => {
+          if (error.name !== 'AbortError') setValidationError(error.message)
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setValidationPending(false)
+        })
+    }, 180)
+
+    return () => {
+      window.clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [plan])
+
+  useEffect(() => {
+    const controller = new AbortController()
     setWeatherState({
       status: 'loading',
       forecast: null,
@@ -285,7 +333,6 @@ export function StrategyPlanner({
 
   const firstStintLimit = getFirstStintLimit(durationHours, plan.category)
   const driverLimits = getDriverTimeLimits(durationHours, plan.drivers.filter(driver => driver.name.trim()).length)
-  const validation = validateStrategy(plan)
   const generatedSettings = settingsFor(plan)
   const planNeedsRefresh = plan.stints.length > 0
     && !sameSettings(plan.generatedSettings, generatedSettings)
@@ -317,7 +364,7 @@ export function StrategyPlanner({
     })
   }
 
-  function createStrategy() {
+  async function createStrategy() {
     try {
       const raceProgress = buildRaceProgress({
         session: effectiveRaceSession,
@@ -332,10 +379,10 @@ export function StrategyPlanner({
         averageLapMs,
         raceProgress: raceProgress ?? plan.raceProgress,
       }
-      const generatedStints = generateStrategy(generationPlan)
-      const weatherResult = activeForecast
-        ? applyRainAwareStrategy({ ...generationPlan, stints: generatedStints }, activeForecast, forecastLocation)
-        : { stints: generatedStints, adjustments: [] }
+      const weatherResult = await StrategyAPI.generate(
+        generationPlan,
+        activeForecast,
+        forecastLocation)
       setPlan(current => ({
         ...current,
         stints: weatherResult.stints,
@@ -384,17 +431,18 @@ export function StrategyPlanner({
     if (pitDebounceRef.current) window.clearTimeout(pitDebounceRef.current)
     pitDebounceRef.current = window.setTimeout(() => {
       setUndoSnapshot(plan)
-      if (createStrategy()) {
+      createStrategy().then(succeeded => {
+        if (!succeeded) return
         lastAutoPitStopId.current = pitStopId
         setRegenerationSummary(`Plan regenerated after pit stop ${pitStopId}; completed stints are unchanged.`)
-      }
+      })
     }, 2000)
     return () => {
       if (pitDebounceRef.current) window.clearTimeout(pitDebounceRef.current)
     }
   }, [openPitStop?.id, plan.generatedSettings, plan.autoRegenerate, racePitStops, raceSession?.id])
 
-  function adjustCurrentPlanForRain() {
+  async function adjustCurrentPlanForRain() {
     if (validation.errors.length > 0) {
       setWeatherMessage('Fix the plan rule violations before applying weather adjustments.')
       return
@@ -404,9 +452,13 @@ export function StrategyPlanner({
       return
     }
 
-    const result = applyRainAwareStrategy(plan, activeForecast, forecastLocation)
-    setPlan(current => ({ ...current, stints: result.stints }))
-    setWeatherMessage(getWeatherAdjustmentMessage(result, forecastReady, raceStartTimestamp, raceForecastHours))
+    try {
+      const result = await StrategyAPI.adjustForWeather(plan, activeForecast, forecastLocation)
+      setPlan(current => ({ ...current, stints: result.stints }))
+      setWeatherMessage(getWeatherAdjustmentMessage(result, forecastReady, raceStartTimestamp, raceForecastHours))
+    } catch (error) {
+      setWeatherMessage(`Could not adjust the plan for weather: ${error.message}`)
+    }
   }
 
   function refreshWeather() {
@@ -746,6 +798,8 @@ export function StrategyPlanner({
         </div>
 
         {generationError && <div className={styles.validationError} role="alert">{generationError}</div>}
+        {validationError && <div className={styles.validationError} role="alert">Strategy validation unavailable: {validationError}</div>}
+        {validationPending && <div className={styles.weatherStatus} role="status">Checking strategy rules…</div>}
         {planNeedsRefresh && (
           <div className={styles.notice} role="status">
             Race setup changed since this plan was generated. Generate again, or keep editing the current stints.

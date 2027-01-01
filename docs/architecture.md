@@ -12,6 +12,7 @@ extracted.
 | Core API (`backend/`) | Accounts and authentication, sessions, timing feeds and laps, pit stops, lane queues, SSE, and the public REST API | `karttracker` |
 | Race Setup (`services/race-setup/`) | Race setup records and the bundled KEB 2025 blueprint | `karttracker_race_setup` |
 | Weather (`services/weather/`) | Open-Meteo forecast requests and provider response validation | Stateless |
+| Strategy (`services/strategy/`) | Stint generation, rule validation, and rain-aware schedule adjustment | Stateless |
 
 The frontend continues to call the core API. Its public `/api/races/blueprints` and
 `/api/sessions/{id}/setup` routes remain compatible; the core API checks session ownership before
@@ -24,6 +25,11 @@ Weather forecasts are requested through the authenticated core endpoint
 The service is stateless and requires `WEATHER_INTERNAL_TOKEN` for all internal endpoints except
 `/internal/health`; it retrieves hourly forecast data from Open-Meteo and reports upstream failures
 instead of returning a success-shaped empty forecast.
+
+Strategy operations are requested through authenticated core endpoints under `/api/strategy/**`.
+The core API forwards plan validation, generation, and rain-aware adjustment to the private Node.js
+service using `STRATEGY_INTERNAL_TOKEN`. The Strategy service has no database: race drafts remain in
+browser local storage, while the authoritative schedule generation and rule validation are server-side.
 
 Race, timing, and pit/lane functionality have **not** been extracted yet. Extract them as separate
 incremental slices, preserving the public API and moving each domain's data ownership only when its
@@ -70,6 +76,11 @@ Run the service from `services/race-setup/` with `mvn spring-boot:run`. Point th
 backend. The schema helper at `backend/src/main/resources/db/zz-race-setup-schema.sh` can provision
 the service database and copy legacy setup rows when run with MySQL administrator credentials.
 
+Weather uses `WEATHER_INTERNAL_TOKEN` in the core API and Weather service. Strategy uses
+`STRATEGY_INTERNAL_TOKEN` in the core API and Strategy service. For local development, run
+`services/weather/` with `mvn spring-boot:run` and `services/strategy/` with `node src/server.js`
+from its directory. The Strategy service requires Node.js 22 or later.
+
 Validate changes with:
 
 ```powershell
@@ -78,6 +89,12 @@ mvn test
 
 # From services/race-setup/
 mvn test
+
+# From services/weather/
+mvn test
+
+# From services/strategy/
+npm test
 
 # From the repository root, with required Compose variables set
 docker compose config --quiet

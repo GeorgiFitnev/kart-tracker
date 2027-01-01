@@ -14,6 +14,7 @@ the selected feed to provide category data.
 |----------|----------------------------------------|
 | Frontend | React 18 + Vite 5, Recharts           |
 | Backend  | Spring Boot 3.5, Java 17 (core API + race-setup service) |
+| Services | Spring Boot Weather gateway + Node.js Strategy service |
 | Database | MySQL 8                                |
 | Live data | WebSocket (Spring client) → SSE push   |
 
@@ -34,7 +35,8 @@ karttracker/
 │       └── dto/          LapWindowDto, LapComparisonDto
 ├── services/
 │   ├── race-setup/   Spring Boot service for race setup and blueprints
-│   └── weather/      Spring Boot forecast gateway for Open-Meteo
+│   ├── weather/      Spring Boot forecast gateway for Open-Meteo
+│   └── strategy/     Node.js service for strategy generation and rules
 └── frontend/         React/Vite app
     └── src/
         ├── components/   SessionSetup, StatsBar, LiveLapTicker, LapComparison,
@@ -124,8 +126,9 @@ lap penalties from raw lap progress. A time penalty is added to the next minimum
 with a countdown shown as guidance only—the app cannot control pit release. The planner uses the
 official start time from the comments feed when it is available.
 
-The Strategy & Weather planner uses the live race clock, lap basis, pit history, drivers, and
-championship setup. Forecasts can use the selected circuit or a custom map pin; the browser can
+The separate Strategy and Weather screens use the live race clock, lap basis, pit history, drivers, and
+championship setup. Strategy generation and race-rule validation run in the Strategy service; editable
+plans remain local to this browser. Forecasts can use the selected circuit or a custom map pin; the browser can
 also set the pin from GPS after permission is granted. Open-Meteo resolves the pinned location's
 timezone, and hourly weather conditions include icons. It does not maintain a kart roster or kart
 pace: the shortest planned stint is an editable technical floor at least as large as the rules

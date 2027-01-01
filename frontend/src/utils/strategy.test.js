@@ -12,7 +12,7 @@ import {
   getScheduleRows,
   TRACKS,
   validateStrategy,
-} from './strategy.js'
+} from '../../../services/strategy/src/strategyEngine.js'
 import {
   getWeatherAt,
   getWeatherCondition,
