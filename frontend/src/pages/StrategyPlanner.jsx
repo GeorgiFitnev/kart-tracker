@@ -138,6 +138,7 @@ function sameSettings(a, b) {
 }
 
 export function StrategyPlanner({
+  view = 'strategy',
   raceLocation = null,
   raceSetup = null,
   raceSession = null,
@@ -470,9 +471,11 @@ export function StrategyPlanner({
     <main className={styles.page}>
       <header className={styles.heading}>
         <div>
-          <div className={styles.eyebrow}>TEAM PIT WALL / STRATEGY</div>
-          <h1>Pit stop strategy</h1>
-          <p>Build a driver rotation and pit schedule that satisfies the race rules.</p>
+          <div className={styles.eyebrow}>TEAM PIT WALL / {view === 'weather' ? 'WEATHER' : 'STRATEGY'}</div>
+          <h1>{view === 'weather' ? 'Race weather' : 'Pit stop strategy'}</h1>
+          <p>{view === 'weather'
+            ? 'Review the forecast for your race window and adjust the forecast location.'
+            : 'Build a driver rotation and pit schedule that satisfies the race rules.'}</p>
         </div>
         <div className={styles.saveState} aria-live="polite">
           <span className={styles.saveDot} />
@@ -480,8 +483,9 @@ export function StrategyPlanner({
         </div>
       </header>
 
-      {loadWarning && <div className={styles.notice} role="status">{loadWarning}</div>}
+      {view === 'strategy' && loadWarning && <div className={styles.notice} role="status">{loadWarning}</div>}
 
+      {view === 'strategy' && (
       <section className={styles.controlsCard} aria-labelledby="race-setup-heading">
         <div className={styles.cardHeading}>
           <div>
@@ -576,7 +580,9 @@ export function StrategyPlanner({
           Confirm the actual restart time with race control; it can move during the event.
         </p>
       </section>
+      )}
 
+      {view === 'weather' && (
       <section className={styles.weatherCard} aria-labelledby="weather-heading">
         <div className={styles.cardHeading}>
           <div>
@@ -656,7 +662,10 @@ export function StrategyPlanner({
           Forecasts can change and are advisory. Source: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>.
         </p>
       </section>
+      )}
 
+      {view === 'strategy' && (
+      <>
       <div className={styles.rosterGrid}>
         <section className={styles.rosterCard} aria-labelledby="drivers-heading">
           <div className={styles.cardHeading}>
@@ -874,6 +883,8 @@ export function StrategyPlanner({
           Editable strategy only — race control bulletins and the live situation take priority. Plans regenerate on pit-in and are saved locally in this browser, not shared across devices.
         </footer>
       </section>
+      </>
+      )}
     </main>
   )
 }

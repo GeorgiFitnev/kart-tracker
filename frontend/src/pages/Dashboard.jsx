@@ -249,7 +249,13 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
               className={`${styles.tab} ${tab === 'strategy' ? styles.activeTab : ''}`}
               onClick={() => setTab('strategy')}
             >
-              Strategy & Weather
+              Strategy
+            </button>
+            <button
+              className={`${styles.tab} ${tab === 'weather' ? styles.activeTab : ''}`}
+              onClick={() => setTab('weather')}
+            >
+              Weather
             </button>
             <button
               className={`${styles.tab} ${tab === 'adjusted' ? styles.activeTab : ''}`}
@@ -309,8 +315,9 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
             {tab === 'race' && (
               <RaceSetup setup={raceSetup} onSave={saveRaceSetup} />
             )}
-            {tab === 'strategy' && (
+            {(tab === 'strategy' || tab === 'weather') && (
               <StrategyPlanner
+                view={tab}
                 raceLocation={raceLocation}
                 raceSetup={raceSetup}
                 raceSession={session}
