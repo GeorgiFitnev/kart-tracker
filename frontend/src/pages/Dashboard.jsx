@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import styles from './Dashboard.module.css'
 import { useRaceData } from '../hooks/useRaceData'
 import { AuthAPI, LaneAPI } from '../services/api'
 import { AuthScreen } from '../components/AuthScreen'
 import { SessionSetup } from '../components/SessionSetup'
 import { StatsBar } from '../components/StatsBar'
-import { LiveLapTicker } from '../components/LiveLapTicker'
 import { PitBoxButton } from '../components/PitBoxButton'
 import { PitAnalysis } from '../components/PitAnalysis'
 import { LanePerformance } from '../components/LanePerformance'
@@ -13,9 +12,13 @@ import { LapComparison } from '../components/LapComparison'
 import { AdjustedOrder } from '../components/AdjustedOrder'
 import { RaceSetup } from '../components/RaceSetup'
 import { TimingMessages } from '../components/TimingMessages'
-import { StrategyPlanner } from './StrategyPlanner'
 import { TRACKS } from '../utils/strategy'
 import { getPendingTimePenaltySeconds } from '../utils/timingMessages'
+
+const LiveLapTicker = lazy(() => import('../components/LiveLapTicker')
+  .then(module => ({ default: module.LiveLapTicker })))
+const StrategyPlanner = lazy(() => import('./StrategyPlanner')
+  .then(module => ({ default: module.StrategyPlanner })))
 
 export function Dashboard() {
   const [account, setAccount] = useState(null)
@@ -273,16 +276,18 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
 
           <div className={styles.tabContent}>
             {tab === 'live' && (
-              <LiveLapTicker
-                laps={laps}
-                competitorLaps={competitorLaps}
-                fieldParticipants={fieldParticipants}
-                ownKartNumber={session?.kartNumber}
-                pitStops={pitStops}
-                bestLapMs={bestLapMs}
-                avgLapMs={avgLapMs}
-                onPitLapChange={setLapPitFlag}
-              />
+              <Suspense fallback={<div className={styles.tabLoading}>Loading live laps...</div>}>
+                <LiveLapTicker
+                  laps={laps}
+                  competitorLaps={competitorLaps}
+                  fieldParticipants={fieldParticipants}
+                  ownKartNumber={session?.kartNumber}
+                  pitStops={pitStops}
+                  bestLapMs={bestLapMs}
+                  avgLapMs={avgLapMs}
+                  onPitLapChange={setLapPitFlag}
+                />
+              </Suspense>
             )}
             {tab === 'analysis' && (
               <div className={styles.analysisScroll}>
@@ -320,16 +325,18 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
               <RaceSetup setup={raceSetup} onSave={saveRaceSetup} />
             )}
             {(tab === 'strategy' || tab === 'weather') && (
-              <StrategyPlanner
-                view={tab}
-                raceLocation={raceLocation}
-                raceSetup={raceSetup}
-                raceSession={session}
-                racePitStops={pitStops}
-                openPitStop={openPitStop}
-                averageLapMs={avgLapMs}
-                raceLaps={laps}
-              />
+              <Suspense fallback={<div className={styles.tabLoading}>Loading {tab}...</div>}>
+                <StrategyPlanner
+                  view={tab}
+                  raceLocation={raceLocation}
+                  raceSetup={raceSetup}
+                  raceSession={session}
+                  racePitStops={pitStops}
+                  openPitStop={openPitStop}
+                  averageLapMs={avgLapMs}
+                  raceLaps={laps}
+                />
+              </Suspense>
             )}
             {tab === 'adjusted' && (
               <AdjustedOrder

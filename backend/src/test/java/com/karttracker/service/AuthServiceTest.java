@@ -20,6 +20,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,6 +47,7 @@ class AuthServiceTest {
         verify(accountRepository).saveAndFlush(accountCaptor.capture());
         Account storedAccount = accountCaptor.getValue();
         assertEquals("driver@example.com", storedAccount.getEmail());
+        assertEquals(Account.Role.USER, storedAccount.getRole());
         assertNotEquals("correct-horse-42", storedAccount.getPasswordHash());
         assertTrue(new BCryptPasswordEncoder(12).matches("correct-horse-42", storedAccount.getPasswordHash()));
 
@@ -67,6 +69,46 @@ class AuthServiceTest {
         when(accountRepository.findById("account-id")).thenReturn(Optional.of(account));
 
         assertSame(account, authService.authenticate(token));
+    }
+
+    @Test
+    void loginRejectsUnknownAccountsInsteadOfCreatingPasswordlessAccounts() {
+        when(accountRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
+
+        assertThrows(AuthService.InvalidCredentialsException.class,
+                () -> authService.login("new@example.com", "a-long-password"));
+        verify(accountRepository, never()).save(any(Account.class));
+    }
+
+    @Test
+    void loginAcceptsTheCorrectPasswordForAnExistingAccount() {
+        Account account = Account.builder()
+                .id("account-id")
+                .email("driver@example.com")
+                .passwordHash(new BCryptPasswordEncoder(12).encode("correct-horse-42"))
+                .enabled(true)
+                .build();
+        when(accountRepository.findByEmail("driver@example.com")).thenReturn(Optional.of(account));
+
+        AuthService.LoginResult result = authService.login(" Driver@Example.com ", "correct-horse-42");
+
+        assertSame(account, result.account());
+        verify(accountRepository).save(account);
+        verify(authSessionRepository).save(any(AuthSession.class));
+    }
+
+    @Test
+    void loginRejectsPasswordsThatDoNotMatchTheStoredHash() {
+        Account account = Account.builder()
+                .id("account-id")
+                .email("driver@example.com")
+                .passwordHash(new BCryptPasswordEncoder(12).encode("correct-horse-42"))
+                .enabled(true)
+                .build();
+        when(accountRepository.findByEmail("driver@example.com")).thenReturn(Optional.of(account));
+
+        assertThrows(AuthService.InvalidCredentialsException.class,
+                () -> authService.login("driver@example.com", "wrong-password"));
     }
 
     @Test

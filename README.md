@@ -110,10 +110,9 @@ Create an account or sign in before starting a race. Email addresses are unique,
 its own sessions, lane settings, and live timing feed; starting another race only ends that account's
 previous active race.
 
-Temporary passwordless login is enabled by default (`karttracker.auth.passwordless=true`). Any password
-(including an empty value) is accepted, and the first login creates the account. The email
-`karttraker@gmail.com` receives the `ADMIN` role; this is configurable with
-`karttracker.admin.email`. Set passwordless mode to `false` before relying on password authentication.
+Sign-in always verifies the BCrypt password for an existing account; public registration creates
+standard user accounts and cannot grant administrator privileges. To provision an administrator,
+use a trusted database operator to update the account role explicitly.
 
 Pit laps are reconciled from provider Pits sections where available. Manual lap flags remain
 authoritative; the legacy short/slow-lap heuristic is disabled by default and is only a fallback

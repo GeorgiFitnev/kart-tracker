@@ -9,9 +9,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.beans.factory.annotation.Value;
-import jakarta.annotation.PostConstruct;
-import lombok.extern.slf4j.Slf4j;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -23,7 +20,6 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.UUID;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -35,20 +31,6 @@ public class AuthService {
     private final AccountRepository accountRepository;
     private final AuthSessionRepository authSessionRepository;
 
-    @Value("${karttracker.auth.passwordless:true}")
-    private boolean passwordless;
-
-    @Value("${karttracker.admin.email:karttraker@gmail.com}")
-    private String adminEmail;
-
-    @PostConstruct
-    public void warnAboutPasswordlessLogin() {
-        if (passwordless) {
-            log.warn("TEMPORARY: passwordless login is ON. Anyone typing {} gets administrator rights.",
-                    adminEmail);
-        }
-    }
-
     @Transactional
     public LoginResult register(String emailInput, String password) {
         String email = normalizeEmail(emailInput);
@@ -58,7 +40,7 @@ public class AuthService {
                 .email(email)
                 .passwordHash(PASSWORD_ENCODER.encode(password))
                 .createdAt(Instant.now())
-                .role(email.equalsIgnoreCase(adminEmail) ? Account.Role.ADMIN : Account.Role.USER)
+                .role(Account.Role.USER)
                 .enabled(true)
                 .build();
         try {
@@ -72,28 +54,15 @@ public class AuthService {
     @Transactional
     public LoginResult login(String emailInput, String password) {
         String email = normalizeEmail(emailInput);
-        Account account = accountRepository.findByEmail(email).orElseGet(() -> {
-            if (passwordless) {
-                return accountRepository.save(Account.builder()
-                        .id(UUID.randomUUID().toString())
-                        .email(email)
-                        .passwordHash(null)
-                        .createdAt(Instant.now())
-                        .role(email.equalsIgnoreCase(adminEmail) ? Account.Role.ADMIN : Account.Role.USER)
-                        .enabled(true)
-                        .build());
-            }
-            throw new InvalidCredentialsException();
-        });
+        Account account = accountRepository.findByEmail(email)
+                .orElseThrow(InvalidCredentialsException::new);
         if (!account.isEnabled()) {
             throw new InvalidCredentialsException();
         }
-        if (!passwordless) {
-            if (password == null || password.getBytes(StandardCharsets.UTF_8).length > 72
-                    || account.getPasswordHash() == null
-                    || !PASSWORD_ENCODER.matches(password, account.getPasswordHash())) {
-                throw new InvalidCredentialsException();
-            }
+        if (password == null || password.getBytes(StandardCharsets.UTF_8).length > 72
+                || account.getPasswordHash() == null
+                || !PASSWORD_ENCODER.matches(password, account.getPasswordHash())) {
+            throw new InvalidCredentialsException();
         }
         account.setLastLoginAt(Instant.now());
         accountRepository.save(account);
