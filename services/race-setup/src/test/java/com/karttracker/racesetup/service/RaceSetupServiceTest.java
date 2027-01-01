@@ -49,4 +49,29 @@ class RaceSetupServiceTest {
 
         assertThrows(IllegalArgumentException.class, () -> service.initialize("session", 2));
     }
+
+    @Test
+    void initializesNonKebRacesWithEditableManualDefaults() throws Exception {
+        when(repository.findById("manual-session")).thenReturn(Optional.empty());
+        when(repository.save(any(RaceSetup.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        RaceSetup setup = service.initialize("manual-session", 5, false);
+
+        assertEquals(5, setup.getDurationHours());
+        assertEquals("manual", setup.getBlueprintId());
+        var defaults = objectMapper.readTree(setup.getCategoryOverridesJson());
+        assertEquals(0, defaults.path("PRO").path("mandatoryStops").asInt());
+        assertEquals(0, defaults.path("GOLD").path("maxStintMinutes").asInt());
+    }
+
+    @Test
+    void manualSetupAcceptsDurationsOutsideTheKebBlueprint() {
+        when(repository.findById("manual-session")).thenReturn(Optional.empty());
+        when(repository.save(any(RaceSetup.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        RaceSetup setup = service.update("manual-session", 5, objectMapper.createObjectNode(), null, false);
+
+        assertEquals(5, setup.getDurationHours());
+        assertEquals("manual", setup.getBlueprintId());
+    }
 }

@@ -6,6 +6,7 @@ import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.service.LiveTimingService;
 import com.karttracker.service.TimingSourceDetector;
 import com.karttracker.service.RaceSetupClient;
+import com.karttracker.service.KebBlueprintEligibility;
 import com.karttracker.config.AuthFilter;
 import com.karttracker.repository.AccountRepository;
 import com.karttracker.model.Account;
@@ -73,8 +74,8 @@ public class RaceController {
                     req.sessionName(),
                     req.timingUrl()
             );
-            if (req.raceDurationHours() != null) {
-                raceSetupClient.initialize(session.getId(), req.raceDurationHours());
+            if (KebBlueprintEligibility.matches(req.timingUrl())) {
+                raceSetupClient.initialize(session.getId(), req.raceDurationHours(), true);
             }
             if (account != null) entitlementService.countSession(account);
             return ResponseEntity.ok(session);

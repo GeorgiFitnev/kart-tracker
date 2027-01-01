@@ -3,6 +3,8 @@ package com.karttracker.controller;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.karttracker.repository.RaceSessionRepository;
 import com.karttracker.service.RaceSetupClient;
+import com.karttracker.service.KebBlueprintEligibility;
+import com.karttracker.model.RaceSession;
 import com.karttracker.config.AuthFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +28,12 @@ public class RaceSetupController {
     public ResponseEntity<?> getSetup(
             @PathVariable String id,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
-        if (raceSessionRepository.findByIdAndOwnerId(id, accountId).isEmpty()) {
+        RaceSession session = raceSessionRepository.findByIdAndOwnerId(id, accountId).orElse(null);
+        if (session == null) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok(raceSetupClient.getOrInitializeSetup(id));
+        return ResponseEntity.ok(raceSetupClient.getOrInitializeSetup(
+                id, KebBlueprintEligibility.matches(session.getOriginalPageUrl())));
     }
 
     @PutMapping("/api/sessions/{id}/setup")
@@ -37,7 +41,8 @@ public class RaceSetupController {
             @PathVariable String id,
             @RequestBody UpdateRaceSetupRequest request,
             @RequestAttribute(AuthFilter.ACCOUNT_ID_ATTRIBUTE) String accountId) {
-        if (raceSessionRepository.findByIdAndOwnerId(id, accountId).isEmpty()) {
+        RaceSession session = raceSessionRepository.findByIdAndOwnerId(id, accountId).orElse(null);
+        if (session == null) {
             return ResponseEntity.notFound().build();
         }
         try {
@@ -46,7 +51,8 @@ public class RaceSetupController {
                     new RaceSetupClient.UpdateRequest(
                             request.durationHours(),
                             request.categoryOverrides(),
-                            request.trackId())));
+                            request.trackId(),
+                            KebBlueprintEligibility.matches(session.getOriginalPageUrl()))));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

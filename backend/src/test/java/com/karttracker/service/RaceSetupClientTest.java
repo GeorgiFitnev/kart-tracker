@@ -48,7 +48,7 @@ class RaceSetupClientTest {
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
-                () -> client.update("session", new RaceSetupClient.UpdateRequest(null, null, null)));
+                () -> client.update("session", new RaceSetupClient.UpdateRequest(null, null, null, false)));
 
         assertEquals("Race duration is required", exception.getMessage());
         server.verify();

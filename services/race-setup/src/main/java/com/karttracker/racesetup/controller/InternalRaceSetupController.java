@@ -1,6 +1,7 @@
 package com.karttracker.racesetup.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.NullNode;
 import com.karttracker.racesetup.model.RaceSetup;
 import com.karttracker.racesetup.service.RaceBlueprintService;
 import com.karttracker.racesetup.service.RaceSetupService;
@@ -55,7 +56,8 @@ public class InternalRaceSetupController {
             @RequestBody(required = false) InitializeRequest request
     ) {
         Integer durationHours = request == null ? null : request.durationHours();
-        return toResponse(raceSetupService.initialize(sessionId, durationHours));
+        boolean useBlueprint = request != null && request.useBlueprint();
+        return toResponse(raceSetupService.initialize(sessionId, durationHours, useBlueprint));
     }
 
     @PutMapping("/race-setups/{sessionId}")
@@ -67,7 +69,8 @@ public class InternalRaceSetupController {
                 sessionId,
                 request.durationHours(),
                 request.categoryOverrides(),
-                request.trackId()));
+                request.trackId(),
+                request.useBlueprint()));
     }
 
     @DeleteMapping("/race-setups/{sessionId}")
@@ -77,7 +80,10 @@ public class InternalRaceSetupController {
     }
 
     private SetupResponse toResponse(RaceSetup setup) {
-        JsonNode blueprint = raceBlueprintService.getRace(setup.getDurationHours());
+        boolean useBlueprint = "keb-2025".equals(setup.getBlueprintId());
+        JsonNode blueprint = useBlueprint
+                ? raceBlueprintService.getRace(setup.getDurationHours())
+                : NullNode.instance;
         return new SetupResponse(
                 setup.getSessionId(),
                 setup.getDurationHours(),
@@ -88,9 +94,14 @@ public class InternalRaceSetupController {
                 raceSetupService.categoryOverrides(setup));
     }
 
-    public record InitializeRequest(Integer durationHours) { }
+    public record InitializeRequest(Integer durationHours, boolean useBlueprint) { }
 
-    public record UpdateRequest(Integer durationHours, JsonNode categoryOverrides, String trackId) { }
+    public record UpdateRequest(
+            Integer durationHours,
+            JsonNode categoryOverrides,
+            String trackId,
+            boolean useBlueprint
+    ) { }
 
     public record SetupResponse(
             String sessionId,

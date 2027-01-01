@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import styles from './SessionSetup.module.css'
 import { LaneSettings } from './LaneSettings'
 import { detectTimingProvider } from '../utils/timing'
+import { isKebBlueprintEligible } from '../utils/kebBlueprint'
 import { RaceAPI } from '../services/api'
 
 export function SessionSetup({ onStart, laneNames, onSaveLaneNames, account, onLogout, authError }) {
@@ -12,14 +13,29 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames, account, onL
   const [error,        setError]        = useState(null)
   const [showLaneSettings, setShowLaneSettings] = useState(false)
   const timingProvider = detectTimingProvider(timingUrl)
+  const useKebBlueprint = isKebBlueprintEligible(timingUrl)
   const [raceDurations, setRaceDurations] = useState([])
+  const [blueprintError, setBlueprintError] = useState('')
   const [raceDurationHours, setRaceDurationHours] = useState(6)
 
   useEffect(() => {
+    if (!useKebBlueprint) {
+      setRaceDurations([])
+      setBlueprintError('')
+      return undefined
+    }
+
+    let current = true
+    setBlueprintError('')
     RaceAPI.getBlueprints()
-      .then(document => setRaceDurations(document.races?.map(race => race.durationHours) || []))
-      .catch(() => setRaceDurations([3, 4, 6, 7, 8, 12, 24]))
-  }, [])
+      .then(document => {
+        if (current) setRaceDurations(document.races?.map(race => race.durationHours) || [])
+      })
+      .catch(error => {
+        if (current) setBlueprintError(`KEB blueprint could not be loaded: ${error.message}`)
+      })
+    return () => { current = false }
+  }, [useKebBlueprint])
 
   async function handleStart(e) {
     e.preventDefault()
@@ -31,7 +47,7 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames, account, onL
         kartNumber.trim(),
         sessionName.trim() || `Session — Transponder #${kartNumber}`,
         timingUrl.trim(),
-        raceDurationHours
+        useKebBlueprint ? raceDurationHours : null
       )
     } catch (err) {
       setError(err.message)
@@ -106,15 +122,26 @@ export function SessionSetup({ onStart, laneNames, onSaveLaneNames, account, onL
               <small>Unsupported timing link. Use an Apex Timing or HammerTiming live link.</small>
             )}
           </div>
-          <div className={styles.field}>
-            <label>Race duration</label>
-            <select value={raceDurationHours} onChange={event => setRaceDurationHours(Number(event.target.value))}>
-              {raceDurations.map(hours => (
-                <option key={hours} value={hours}>{hours} hours</option>
-              ))}
-            </select>
-            <small>Loads the KEB 2025 pit-stop and stint blueprint.</small>
-          </div>
+          {useKebBlueprint ? (
+            <div className={styles.field}>
+              <label>Race duration</label>
+              {raceDurations.length > 0 ? (
+                <select value={raceDurationHours} onChange={event => setRaceDurationHours(Number(event.target.value))}>
+                  {raceDurations.map(hours => (
+                    <option key={hours} value={hours}>{hours} hours</option>
+                  ))}
+                </select>
+              ) : (
+                <small>{blueprintError || 'Loading the KEB 2025 race blueprint…'}</small>
+              )}
+              <small>Loads KEB 2025 race rules for this timing page.</small>
+            </div>
+          ) : timingUrl.trim() ? (
+            <div className={styles.field}>
+              <label>Race setup</label>
+              <small>KEB blueprints are not used for this timing link. Set the race duration, track, and category rules manually after starting.</small>
+            </div>
+          ) : null}
 
           {error && <div className={styles.error}>{error}</div>}
 

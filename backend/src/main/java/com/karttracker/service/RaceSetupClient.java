@@ -50,15 +50,26 @@ public class RaceSetupClient {
     }
 
     public SetupResponse getOrInitializeSetup(String sessionId) {
+        return getOrInitializeSetup(sessionId, true);
+    }
+
+    public SetupResponse getOrInitializeSetup(String sessionId, boolean useBlueprint) {
         SetupResponse existing = findSetup(sessionId);
-        return existing == null ? initialize(sessionId, null) : existing;
+        if (existing != null && (useBlueprint || !"keb-2025".equals(existing.blueprintId()))) {
+            return existing;
+        }
+        return initialize(sessionId, existing == null ? null : existing.durationHours(), useBlueprint);
     }
 
     public SetupResponse initialize(String sessionId, Integer durationHours) {
+        return initialize(sessionId, durationHours, true);
+    }
+
+    public SetupResponse initialize(String sessionId, Integer durationHours, boolean useBlueprint) {
         return invoke(() -> requireBody(restClient.post()
                 .uri("/internal/race-setups/{sessionId}/initialize", sessionId)
                 .header(INTERNAL_TOKEN_HEADER, requireToken())
-                .body(new InitializeRequest(durationHours))
+                .body(new InitializeRequest(durationHours, useBlueprint))
                 .retrieve()
                 .body(SetupResponse.class), "Race setup service returned no setup"));
     }
@@ -125,9 +136,14 @@ public class RaceSetupClient {
         return value;
     }
 
-    public record InitializeRequest(Integer durationHours) { }
+    public record InitializeRequest(Integer durationHours, boolean useBlueprint) { }
 
-    public record UpdateRequest(Integer durationHours, JsonNode categoryOverrides, String trackId) { }
+    public record UpdateRequest(
+            Integer durationHours,
+            JsonNode categoryOverrides,
+            String trackId,
+            boolean useBlueprint
+    ) { }
 
     public record SetupResponse(
             String sessionId,
