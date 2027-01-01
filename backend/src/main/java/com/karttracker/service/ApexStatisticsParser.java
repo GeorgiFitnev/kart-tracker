@@ -94,6 +94,28 @@ final class ApexStatisticsParser {
         return List.copyOf(rows);
     }
 
+    static Long pitDurationMs(PitRow row) {
+        long entryMs = parseRaceClockMs(row.entryClock());
+        long exitMs = parseRaceClockMs(row.exitClock());
+        return entryMs >= 0 && exitMs > entryMs ? exitMs - entryMs : null;
+    }
+
+    private static long parseRaceClockMs(String value) {
+        if (value == null) return -1;
+        Matcher clock = Pattern.compile("^(\\d+):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?$")
+                .matcher(value.trim());
+        if (!clock.matches()) return -1;
+
+        long hours = Long.parseLong(clock.group(1));
+        long minutes = Long.parseLong(clock.group(2));
+        long seconds = Long.parseLong(clock.group(3));
+        if (minutes > 59 || seconds > 59) return -1;
+        long millis = clock.group(4) == null
+                ? 0
+                : Long.parseLong((clock.group(4) + "00").substring(0, 3));
+        return ((hours * 60 + minutes) * 60 + seconds) * 1_000 + millis;
+    }
+
     private static long parseLapTime(String value) {
         String text = value.trim();
         Matcher clock = Pattern.compile("(\\d+):(\\d{2})\\.(\\d{3})").matcher(text);

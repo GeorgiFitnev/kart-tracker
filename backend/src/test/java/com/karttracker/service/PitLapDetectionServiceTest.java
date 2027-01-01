@@ -1,7 +1,9 @@
 package com.karttracker.service;
 
 import com.karttracker.model.Lap;
+import com.karttracker.model.PitStop;
 import com.karttracker.repository.LapRepository;
+import com.karttracker.repository.PitStopRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -13,7 +15,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,12 +33,62 @@ class PitLapDetectionServiceTest {
     @Mock
     private SseEmitterService sseEmitterService;
 
+    @Mock
+    private PitStopRepository pitStopRepository;
+
     @InjectMocks
     private PitLapDetectionService detector;
 
     @BeforeEach
     void enableFallbackForHeuristicFallbackTests() {
         ReflectionTestUtils.setField(detector, "heuristicEnabled", true);
+    }
+
+    @Test
+    void reconstructsHistoricalPitDurationFromProviderEntryAndExitClocks() {
+        Lap pitLap = lap(54, 180_000L);
+        when(lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc("session", "8"))
+                .thenReturn(List.of(pitLap));
+        when(lapRepository.findBySessionIdAndKartNumberAndLapNumber("session", "8", 54))
+                .thenReturn(Optional.of(pitLap));
+        when(lapRepository.save(any(Lap.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pitStopRepository.findBySessionIdAndKartNumberOrderByEntryTimeAsc("session", "8"))
+                .thenReturn(List.of());
+        when(pitStopRepository.save(any(PitStop.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        detector.reconcileProviderPitRows("session", "8", List.of(new ApexStatisticsParser.PitRow(
+                1, 54, List.of(), "00:59:09", "01:01:24", "Driver", 180_000L)));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(PitStop.class);
+        verify(pitStopRepository).save(captor.capture());
+        assertEquals(135_000L, captor.getValue().getBoxDurationMs());
+    }
+
+    @Test
+    void upgradesAnExistingHistoricalPitStopWhenProviderClocksRevealItsDuration() {
+        Lap pitLap = lap(54, 180_000L);
+        PitStop existing = PitStop.builder()
+                .id(1L)
+                .sessionId("session")
+                .kartNumber("8")
+                .entryLapNumber(54)
+                .exitLapNumber(54)
+                .entryTime(Instant.parse("2026-01-01T10:00:00Z"))
+                .exitTime(Instant.parse("2026-01-01T10:00:00Z"))
+                .notes("Detected from timing Pits section")
+                .build();
+        when(lapRepository.findBySessionIdAndKartNumberOrderByLapNumberAsc("session", "8"))
+                .thenReturn(List.of(pitLap));
+        when(lapRepository.save(any(Lap.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(pitStopRepository.findBySessionIdAndKartNumberOrderByEntryTimeAsc("session", "8"))
+                .thenReturn(List.of(existing));
+        when(pitStopRepository.save(existing)).thenReturn(existing);
+
+        detector.reconcileProviderPitRows("session", "8", List.of(new ApexStatisticsParser.PitRow(
+                1, 54, List.of(), "00:59:09", "01:01:24", "Driver", 180_000L)));
+
+        assertEquals(135_000L, existing.getBoxDurationMs());
+        verify(pitStopRepository).save(existing);
     }
 
     @Test

@@ -1,7 +1,15 @@
 import styles from './PitAnalysis.module.css'
 import { formatMs, formatDelta, formatDuration, formatTime } from '../utils/format'
+import { classifyPitStopDuration } from '../utils/pitStopGrade'
 
-export function PitAnalysis({ windows, pitStops, laps, avgLapMs, reportedPitStopCount }) {
+export function PitAnalysis({
+  windows,
+  pitStops,
+  laps,
+  avgLapMs,
+  reportedPitStopCount,
+  minimumPitSeconds,
+}) {
   if (windows.length === 0) {
     return (
       <div className={styles.empty}>
@@ -24,14 +32,37 @@ export function PitAnalysis({ windows, pitStops, laps, avgLapMs, reportedPitStop
         {windows.map((w, i) => {
           const matchStop = pitStops.find(p => p.id === w.pitStopId)
           const boxDuration = matchStop?.boxDurationMs
+          const measuredDuration = Number.isFinite(Number(boxDuration)) && Number(boxDuration) > 0
+          const grade = measuredDuration
+            ? classifyPitStopDuration(Number(boxDuration), minimumPitSeconds)
+            : null
 
           return (
             <div key={w.pitStopId ?? i} className={styles.window}>
               <div className={styles.windowHeader}>
                 <span className={styles.stopNum}>PIT {i + 1}</span>
                 <span className={styles.stopLap}>Lap {w.pitEntryLap}</span>
-                {boxDuration && (
-                  <span className={styles.boxTime}>{formatDuration(boxDuration)} in box</span>
+                {measuredDuration && (
+                  <span className={styles.boxTime}>{formatDuration(Number(boxDuration))} in box</span>
+                )}
+                {grade && (
+                  <span
+                    className={`${styles.pitGrade} ${styles[grade.tone]}`}
+                    title={`Minimum ${minimumPitSeconds}s. Below minimum: less than minimum. On the edge: [minimum, +0.5s). Perfect: [+0.5, +1.0s). Good: [+1.0, +1.5s). Slow: [+1.5, +2.0s). Bad: +2.0s or more.`}
+                  >
+                    {grade.label}
+                  </span>
+                )}
+                {matchStop?.exitTime && !measuredDuration && (
+                  <span
+                    className={`${styles.pitGrade} ${styles.durationUnavailable}`}
+                    title="No measurable entry-to-exit duration is available for this historical stop."
+                  >
+                    Duration unavailable
+                  </span>
+                )}
+                {matchStop && !matchStop.exitTime && (
+                  <span className={styles.boxTime}>In progress</span>
                 )}
                 {matchStop?.entryTime && (
                   <span className={styles.wallTime}>{formatTime(matchStop.entryTime)}</span>

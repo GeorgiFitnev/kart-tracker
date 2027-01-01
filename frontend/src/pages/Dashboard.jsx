@@ -292,6 +292,7 @@ function AuthenticatedDashboard({ account, onLogout, authError }) {
                   laps={laps}
                   avgLapMs={avgLapMs}
                   reportedPitStopCount={pitStopCount}
+                  minimumPitSeconds={pitTrack.minPitSeconds}
                 />
               </div>
             )}
